@@ -209,7 +209,7 @@ def should_apply_incoming_row(
 
     # Provenance guard: an unverified (seeded / assumed / fallback) sovereign row must never
     # replace a verified one, even with force. Unverified rows may only fill an empty slot.
-    if table_name in ("sovereign_benchmarks", "sovereign_macro_rates") and existing is not None:
+    if table_name in ("sovereign_benchmarks", "sovereign_macro_rates", "sovereign_sdl_spreads", "sovereign_curve_history") and existing is not None:
         from core.db.sovereign import _is_verified_source_label
 
         if _is_verified_source_label(existing.get("source")) and not _is_verified_source_label(incoming.get("source")):

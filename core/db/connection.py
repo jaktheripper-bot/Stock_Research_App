@@ -3126,6 +3126,17 @@ def init_db(force: bool = False):
                 )
                 conn.commit()
 
+            # Migration v055: sovereign provenance columns (security_name/source_ref/source/observed_date) + RBI ingest log
+            if "v055_sovereign_provenance" not in applied:
+                logger.info("Applying schema migration: v055_sovereign_provenance...")
+                from core.db.sovereign import ensure_sovereign_provenance_columns
+
+                ensure_sovereign_provenance_columns(cursor, is_pg=bool(supabase_url))
+                cursor.execute(
+                    "INSERT INTO schema_migrations (version) VALUES ('v055_sovereign_provenance') ON CONFLICT DO NOTHING;"
+                )
+                conn.commit()
+
             _DB_INITIALIZED = True
             _INITIALIZED_DBS.add(target_key)
         except Exception as e:

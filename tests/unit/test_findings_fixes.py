@@ -180,8 +180,10 @@ class TestFindingsRemediations(unittest.TestCase):
         self.assertIn(verified["tenor_label"], expected)
         saved_count = save_sovereign_curve_snapshot(test_edition)
         self.assertEqual(saved_count, len(expected))
-        history_pts = get_sovereign_curve_history(test_edition)
-        self.assertEqual({p["tenor_label"] for p in history_pts}, expected)
+        # History is keyed by each observation's own auction date, never by the run date.
+        self.assertEqual(get_sovereign_curve_history(test_edition), [])
+        by_obs_date = get_sovereign_curve_history("2026-10-22")
+        self.assertIn(verified["tenor_label"], {p["tenor_label"] for p in by_obs_date})
 
         summary = refresh_daily_sovereign_benchmarks(edition_date=test_edition)
         self.assertEqual(summary.get("status"), "SUCCESS")

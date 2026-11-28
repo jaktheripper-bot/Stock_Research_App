@@ -392,7 +392,8 @@ def _seed_unverified_sovereign_tables():
     for b in DEFAULT_SOVEREIGN_BENCHMARKS:
         save_sovereign_benchmark(dict(b))
     for s in DEFAULT_SDL_MATRIX:
-        save_sovereign_sdl_item(dict(s))
+        # SDL rows are hidden unless verified, so the page/API tests use officially-labelled fixture rows.
+        save_sovereign_sdl_item(dict(s, source="RBI_AUCTION_CUTOFF"))
     refresh_daily_sovereign_benchmarks()  # writes the unverified macro seeds
 
 

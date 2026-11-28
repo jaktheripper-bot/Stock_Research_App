@@ -433,9 +433,13 @@
               <span style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700;">
                 Tier 2: Moderate (35–45 bps)
               </span>
-            {% else %}
+            {% elif state.fiscal_tier == 'TIER_3_STRESSED' %}
               <span style="background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700;">
                 Tier 3: Stressed (&gt;45 bps)
+              </span>
+            {% else %}
+              <span style="background: rgba(148, 163, 184, 0.12); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.3); padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700;">
+                Fiscal tier: not sourced
               </span>
             {% endif %}
             <span style="font-size: 10.5px; font-weight: 700; color: #38bdf8; background: rgba(14, 165, 233, 0.12); padding: 2px 8px; border-radius: 9999px;">
@@ -450,16 +454,16 @@
 
           <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: rgba(15, 23, 42, 0.45); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px;">
             <div>
-              <div style="font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 700;">10Y Cut-Off</div>
+              <div style="font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 700;">{{ "%g"|format(state.tenor_years) }}Y Cut-Off</div>
               <div style="font-size: 15px; font-weight: 800; color: #f8fafc;" class="tnum">{{ state.cut_off_yield }}%</div>
             </div>
             <div>
               <div style="font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 700;">Spread vs G-Sec</div>
-              <div data-style-color="{% if state.spread_over_gsec_bps < 35 %}#34d399{% elif state.spread_over_gsec_bps < 48 %}#fbbf24{% else %}#f87171{% endif %}" style="font-size: 14px; font-weight: 800;" class="tnum">+{{ state.spread_over_gsec_bps }} bps</div>
+              <div data-style-color="{% if state.spread_over_gsec_bps < 35 %}#34d399{% elif state.spread_over_gsec_bps < 48 %}#fbbf24{% else %}#f87171{% endif %}" style="font-size: 14px; font-weight: 800;" class="tnum">{{ "%+g"|format(state.spread_over_gsec_bps) }} bps</div>
             </div>
             <div>
               <div style="font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 700;">Debt / GSDP</div>
-              <div style="font-size: 14px; font-weight: 700; color: #cbd5e1;" class="tnum">{{ state.debt_to_gsdp_pct }}%</div>
+              <div style="font-size: 14px; font-weight: 700; color: #cbd5e1;" class="tnum">{% if state.fiscal_tier in ('TIER_1_PRUDENT', 'TIER_2_MODERATE', 'TIER_3_STRESSED') %}{{ state.debt_to_gsdp_pct }}%{% else %}&mdash;{% endif %}</div>
             </div>
           </div>
         </div>
@@ -480,7 +484,7 @@
             <th style="padding: 12px 14px;">Borrowing State</th>
             <th style="padding: 12px 14px;">Fiscal Health Tier</th>
             <th style="padding: 12px 14px;">Debt to GSDP</th>
-            <th style="padding: 12px 14px;">10Y Cut-Off Yield</th>
+            <th style="padding: 12px 14px;">Cut-Off Yield (tenor)</th>
             <th style="padding: 12px 14px;">Spread over G-Sec</th>
             <th style="padding: 12px 14px;">Auction Date</th>
             <th style="padding: 12px 14px;">Statutory Guarantee</th>
@@ -502,25 +506,27 @@
                 <span style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); padding: 3px 8px; border-radius: 4px; font-size: 11.5px; font-weight: 700;">
                   Tier 2: Moderate (35-45 bps)
                 </span>
-              {% else %}
+              {% elif state.fiscal_tier == 'TIER_3_STRESSED' %}
                 <span style="background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); padding: 3px 8px; border-radius: 4px; font-size: 11.5px; font-weight: 700;">
                   Tier 3: Stressed (&gt;45 bps)
                 </span>
+              {% else %}
+                <span style="color: #94a3b8; font-size: 11.5px;">Not sourced</span>
               {% endif %}
             </td>
             <td style="padding: 14px 14px; color: #cbd5e1;" class="tnum">
-              {{ state.debt_to_gsdp_pct }}%
+              {% if state.fiscal_tier in ('TIER_1_PRUDENT', 'TIER_2_MODERATE', 'TIER_3_STRESSED') %}{{ state.debt_to_gsdp_pct }}%{% else %}&mdash;{% endif %}
             </td>
             <td style="padding: 14px 14px; font-weight: 800; color: #f8fafc;" class="tnum">
-              {{ state.cut_off_yield }}%
+              {{ state.cut_off_yield }}% <span style="font-size: 11px; color: #64748b;">({{ "%g"|format(state.tenor_years) }}Y)</span>
             </td>
             <td style="padding: 14px 14px; font-weight: 700;" class="tnum">
               {% if state.spread_over_gsec_bps < 35 %}
-                <span style="color: #34d399;">+{{ state.spread_over_gsec_bps }} bps</span>
+                <span style="color: #34d399;">{{ "%+g"|format(state.spread_over_gsec_bps) }} bps</span>
               {% elif state.spread_over_gsec_bps < 48 %}
-                <span style="color: #fbbf24;">+{{ state.spread_over_gsec_bps }} bps</span>
+                <span style="color: #fbbf24;">{{ "%+g"|format(state.spread_over_gsec_bps) }} bps</span>
               {% else %}
-                <span style="color: #f87171;">+{{ state.spread_over_gsec_bps }} bps</span>
+                <span style="color: #f87171;">{{ "%+g"|format(state.spread_over_gsec_bps) }} bps</span>
               {% endif %}
             </td>
             <td style="padding: 14px 14px; color: #94a3b8;" class="tnum">
