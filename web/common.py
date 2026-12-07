@@ -443,18 +443,6 @@ def _get_override_fn(mod_name: str, attr_name: str, fallback):
     return fallback
 
 
-def _extract_jwt_claims(token_str: str) -> dict:
-    """Safely decodes Supabase JWT claims without requiring remote network roundtrips."""
-    try:
-        parts = str(token_str).strip().split(".")
-        if len(parts) >= 2:
-            payload_b64 = parts[1] + "=" * ((4 - len(parts[1]) % 4) % 4)
-            return json.loads(base64.urlsafe_b64decode(payload_b64.encode("utf-8")).decode("utf-8"))
-    except Exception as e:
-        logger.debug(f"JWT claim extraction notice: {e}")
-    return {}
-
-
 def _deep_dive_unlocked_for_request(request: Request, ticker: str) -> bool:
     """Single server-side rule for the Pillar 03/05 paywall, shared by copilot and PDF export."""
     admin_auth_fn = _get_override_fn("web.main", "_is_admin_authenticated", _is_admin_authenticated)

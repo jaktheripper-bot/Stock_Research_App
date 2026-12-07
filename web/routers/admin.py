@@ -84,7 +84,6 @@ from web.common import (
     _generate_pending_2fa_token,
     _validate_pending_2fa_token,
     _build_local_qr_data_uri,
-    _extract_jwt_claims,
     _deep_dive_unlocked_for_request,
     _asset_unlocked_for_request,
     ADMIN_COOKIE_NAME,
@@ -971,11 +970,6 @@ async def admin_auth_callback(
 
     elif access_token:
         verified_email, _ = verify_supabase_access_token(access_token)
-        if not verified_email and os.environ.get("TESTING") == "1":
-            claims = _extract_jwt_claims(access_token)
-            user_meta = claims.get("user_metadata") or {}
-            if claims.get("email") or user_meta.get("email"):
-                verified_email = claims.get("email") or user_meta.get("email")
 
     if not verified_email:
         if access_token or code:

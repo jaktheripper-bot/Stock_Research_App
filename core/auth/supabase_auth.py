@@ -95,9 +95,6 @@ def _fetch_supabase_jwks(sb_url: str, force_refresh: bool = False) -> list:
     ):
         return _JWKS_CACHE["keys"]
 
-    if os.environ.get("TESTING") == "1" and not force_refresh:
-        return _JWKS_CACHE["keys"]
-
     try:
         resp = requests.get(f"{sb_url}/auth/v1/.well-known/jwks.json", timeout=6)
         if resp.status_code == 200:
@@ -124,7 +121,7 @@ def _verify_es256_jwt_with_jwks(access_token: str, header: dict, sb_url: str) ->
     kid = header.get("kid")
     keys = _fetch_supabase_jwks(sb_url, force_refresh=False)
     matching_jwk = next((k for k in keys if not kid or k.get("kid") == kid), None)
-    if not matching_jwk and os.environ.get("TESTING") != "1":
+    if not matching_jwk:
         keys = _fetch_supabase_jwks(sb_url, force_refresh=True)
         matching_jwk = next((k for k in keys if not kid or k.get("kid") == kid), None)
 
@@ -161,7 +158,6 @@ def verify_supabase_access_token(access_token: str) -> Tuple[Optional[str], Opti
     Every accepted token is proven to be Supabase-issued:
       1. Cryptographic ES256 verification via public {sb_url}/auth/v1/.well-known/jwks.json
       2. Supabase REST /auth/v1/user introspection, which sends the caller's own token
-      3. Synthetic token claim extraction strictly in unit test mode (TESTING=1)
     There is deliberately no admin-API lookup by `sub`: that only proves a user exists, not that
     the caller holds a valid session for them, so it would let a forged token sign in as anyone.
     """
@@ -186,13 +182,13 @@ def verify_supabase_access_token(access_token: str) -> Tuple[Optional[str], Opti
             logger.debug(f"JWT payload decode notice: {e}")
 
     # Reject expired tokens immediately. Supabase always sets `exp`, so a token without a numeric
-    # one is rejected outside unit tests.
+    # one is rejected. Tests sign real tokens (tests/contracts/token_signer.py); there is no test mode here.
     exp = claims.get("exp")
     try:
         exp_value = float(exp) if exp is not None else None
     except (TypeError, ValueError):
         exp_value = None
-    if exp_value is None and os.environ.get("TESTING") != "1":
+    if exp_value is None:
         logger.warning("Rejected Supabase OAuth access_token without a valid exp claim.")
         return None, None
     if exp_value is not None and exp_value < (time.time() - 60):
@@ -212,7 +208,7 @@ def verify_supabase_access_token(access_token: str) -> Tuple[Optional[str], Opti
             return signed_email, claim_name
 
     # Tier 2: Supabase /auth/v1/user REST endpoint
-    if sb_url and os.environ.get("TESTING") != "1":
+    if sb_url:
         # Note: Supabase API gateway blocks sb_secret_ keys on /auth/v1/user; only pass non-secret anon_key
         req_headers = {"Authorization": f"Bearer {access_token}"}
         if anon_key and not anon_key.startswith("sb_secret_"):
@@ -229,10 +225,6 @@ def verify_supabase_access_token(access_token: str) -> Tuple[Optional[str], Opti
                     return v_email, v_name
         except Exception as e:
             logger.warning(f"Notice calling Supabase /auth/v1/user: {e}")
-
-    # Tier 3: Unit test synthetic token support (strictly when TESTING=1)
-    if os.environ.get("TESTING") == "1" and claim_email:
-        return claim_email, claim_name
 
     return None, None
 

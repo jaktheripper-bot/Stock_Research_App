@@ -49,11 +49,13 @@ class ThrowawayPostgres:
     def start(self) -> None:
         initdb, pg_ctl = _bin("initdb"), _bin("pg_ctl")
         data = os.path.join(self.root, "data")
+        # On macOS postmaster refuses to start without a valid LC_ALL ("became multithreaded during startup").
+        env = {**os.environ, "LC_ALL": "C", "LANG": "C"}
         subprocess.run([initdb, "-D", data, "-U", "postgres", "--auth=trust", "-E", "UTF8"],
-                       check=True, capture_output=True)
+                       check=True, capture_output=True, env=env)
         options = f"-p {self.port} -h 127.0.0.1 -k {self.root} -c fsync=off -c synchronous_commit=off"
         subprocess.run([pg_ctl, "-D", data, "-o", options, "-l", os.path.join(self.root, "pg.log"), "-w", "start"],
-                       check=True, capture_output=True)
+                       check=True, capture_output=True, env=env)
         self._started = True
         import psycopg2
         admin = psycopg2.connect(host="127.0.0.1", port=self.port, user="postgres", dbname="postgres")

@@ -484,9 +484,11 @@ class TestRenderHardening(unittest.TestCase):
             self.assertIn("redirect_to=https://moatnomics.com/auth/callback", oauth_url)
 
     def test_public_auth_callback_token_exchange_and_root_code_forwarder(self):
-        import base64
-        import json
+        from tests.contracts.token_signer import TestSigningKey
         client = TestClient(app)
+        signer = TestSigningKey()
+        signer.install()
+        self.addCleanup(TestSigningKey.uninstall)
 
         # 1. Root code forwarder forwards ?code=... to /auth/callback?code=...
         r_root_code = client.get("/?code=sb-test-code-999", follow_redirects=False)
@@ -504,11 +506,7 @@ class TestRenderHardening(unittest.TestCase):
         self.assertIn("/?err=User%20cancelled%20flow", r_err.headers.get("location", ""))
 
         # 4. Public auth callback with access_token successfully sets session cookie and localStorage
-        payload = base64.urlsafe_b64encode(json.dumps({
-            "email": "verified_oauth_user@example.com",
-            "user_metadata": {"full_name": "Verified User"}
-        }).encode()).decode().rstrip("=")
-        jwt_token = f"header.{payload}.sig"
+        jwt_token = signer.sign("verified_oauth_user@example.com", name="Verified User")
 
         r_token = client.get(f"/auth/callback?access_token={jwt_token}", follow_redirects=False)
         self.assertEqual(r_token.status_code, 200)
@@ -524,11 +522,7 @@ class TestRenderHardening(unittest.TestCase):
         self.assertEqual(r_authed.headers.get("location"), "/opportunities")
 
         # 6. HTML and XSS sanitization on full_name
-        payload_xss = base64.urlsafe_b64encode(json.dumps({
-            "email": "xss_tester@example.com",
-            "user_metadata": {"full_name": "<script>alert('xss')</script>"}
-        }).encode()).decode().rstrip("=")
-        jwt_xss = f"header.{payload_xss}.sig"
+        jwt_xss = signer.sign("xss_tester@example.com", name="<script>alert('xss')</script>")
         r_xss = client.get(f"/auth/callback?access_token={jwt_xss}", follow_redirects=False)
         self.assertEqual(r_xss.status_code, 200)
         self.assertNotIn("<script>alert('xss')</script>", r_xss.text)

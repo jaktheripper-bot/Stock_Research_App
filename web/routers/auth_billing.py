@@ -50,7 +50,6 @@ from web.common import (
     _generate_user_session_token,
     _validate_user_session_token,
     _get_current_web_user,
-    _extract_jwt_claims,
     _is_admin_authenticated,
     ADMIN_COOKIE_NAME,
     USER_SESSION_COOKIE,
@@ -346,12 +345,6 @@ async def public_auth_callback(
 
     elif access_token:
         verified_email, user_name = verify_supabase_access_token(access_token)
-        if not verified_email and os.environ.get("TESTING") == "1":
-            claims = _extract_jwt_claims(access_token)
-            user_meta = claims.get("user_metadata") or {}
-            if claims.get("email") or user_meta.get("email"):
-                verified_email = claims.get("email") or user_meta.get("email")
-                user_name = user_meta.get("full_name") or user_meta.get("name") or claims.get("name")
 
     if not verified_email:
         if access_token or code:
