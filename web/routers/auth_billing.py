@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 
+from core.config import purchases_enabled
 from core.auth.otp import create_email_otp, verify_email_otp, is_disposable_or_bot_email
 from core.auth.supabase_auth import get_supabase_auth_config, verify_supabase_access_token
 from core.db import get_or_create_user, get_user_by_id
@@ -522,6 +523,10 @@ async def api_create_order(payload: OrderRequest, request: Request):
     eff_user_id, eff_email = await asyncio.to_thread(
         _resolve_authenticated_billing_user, request, payload.user_id, payload.email
     )
+
+    if not purchases_enabled():
+        # Beta pause: origin and session checks above still apply; this stops any Razorpay order (and charge).
+        raise HTTPException(status_code=503, detail="Purchases are paused during the beta.")
 
     try:
         order = await asyncio.to_thread(

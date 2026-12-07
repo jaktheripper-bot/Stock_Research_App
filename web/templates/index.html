@@ -1002,9 +1002,13 @@
           <li>Regulatory Exchange Citations</li>
           <li>Never expires</li>
         </ul>
+        {% if purchases_enabled() %}
         <button onclick="openCheckout('single_pass', 'Single Research Pass', 299, 1.0)" class="btn btn-secondary" style="width: 100%;">
           Purchase Single Pass
         </button>
+        {% else %}
+        <p class="purchases-paused-note" style="width: 100%; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-muted); margin: 0;">Purchases paused during beta. <a href="/contact" style="color: var(--accent-cyan);">Contact us</a></p>
+        {% endif %}
       </div>
 
       <!-- Analyst 3-Pack -->
@@ -1024,9 +1028,13 @@
           <li>Unlimited PDF Downloads</li>
           <li>Never expires</li>
         </ul>
+        {% if purchases_enabled() %}
         <button onclick="openCheckout('analyst_3pack', 'Analyst 3-Pack', 699, 3.0)" class="btn btn-primary" style="width: 100%;">
           Purchase Analyst 3-Pack
         </button>
+        {% else %}
+        <p class="purchases-paused-note" style="width: 100%; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-muted); margin: 0;">Purchases paused during beta. <a href="/contact" style="color: var(--accent-cyan);">Contact us</a></p>
+        {% endif %}
       </div>
 
       <!-- Portfolio 10-Pack -->
@@ -1045,9 +1053,13 @@
           <li>Differential Analysis Audits</li>
           <li>Never expires</li>
         </ul>
+        {% if purchases_enabled() %}
         <button onclick="openCheckout('portfolio_10pack', 'Portfolio 10-Pack', 1799, 10.0)" class="btn btn-secondary" style="width: 100%;">
           Purchase 10-Pack
         </button>
+        {% else %}
+        <p class="purchases-paused-note" style="width: 100%; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-muted); margin: 0;">Purchases paused during beta. <a href="/contact" style="color: var(--accent-cyan);">Contact us</a></p>
+        {% endif %}
       </div>
 
       <!-- Pro Monthly -->
@@ -1066,9 +1078,13 @@
           <li>Unlimited PDF Exports</li>
           <li>30-day Pro pass &middot; No auto-debit</li>
         </ul>
+        {% if purchases_enabled() %}
         <button onclick="openCheckout('pro_monthly', 'Pro Desk (Monthly)', 999, 40.0)" class="btn btn-secondary" style="width: 100%;">
           Subscribe Monthly
         </button>
+        {% else %}
+        <p class="purchases-paused-note" style="width: 100%; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-muted); margin: 0;">Purchases paused during beta. <a href="/contact" style="color: var(--accent-cyan);">Contact us</a></p>
+        {% endif %}
       </div>
     </div>
   </div>

@@ -189,6 +189,19 @@ def yfinance_fallback_enabled() -> bool:
     return False
 
 
+def purchases_enabled() -> bool:
+    """Whether new purchases (Razorpay orders, buy buttons, direct UPI link) are open.
+
+    Off by default while the product is in beta: no money can be taken unless the
+    deploy explicitly sets PURCHASES_ENABLED=1. Payment verification and the Razorpay
+    webhook stay live regardless, so a checkout already in flight is still fulfilled.
+    """
+    explicit = get_secret("PURCHASES_ENABLED")
+    if explicit is None:
+        return False
+    return str(explicit).strip().lower() in ("1", "true", "yes", "on")
+
+
 def get_better_stack_config() -> dict:
     """Retrieves Better Stack telemetry ingestion configuration credentials.
 
