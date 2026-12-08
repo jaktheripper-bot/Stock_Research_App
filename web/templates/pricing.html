@@ -13,6 +13,12 @@
     </p>
   </div>
 
+  {% if not purchases_enabled() %}
+  <div class="purchases-paused-banner" role="status" style="margin-top: 18px; padding: 14px 20px; border-radius: 12px; border: 1px solid var(--border-subtle); background: rgba(15, 23, 42, 0.7); color: var(--text-secondary); font-size: 14px;">
+    <strong style="color: var(--text-primary);">Purchases are paused during the beta.</strong> Plans are shown for reference. Credits you already hold keep working as normal.
+  </div>
+  {% endif %}
+
   <!-- Currency Selector & International Transparency Toolbar -->
   <div class="pricing-controls" style="display: flex; justify-content: flex-end; align-items: center; margin: 18px 0 20px; gap: 12px; flex-wrap: wrap;">
     <div style="display: inline-flex; align-items: center; gap: 10px; background: rgba(15, 23, 42, 0.7); border: 1px solid var(--border-subtle); padding: 7px 16px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,0.25);">
@@ -108,9 +114,13 @@
         <li>Regulatory Exchange Citations</li>
         <li>Never expires</li>
       </ul>
+      {% if purchases_enabled() %}
       <button onclick="openCheckout('single_pass', 'Single Research Pass', 299, 1.0)" class="btn btn-secondary plan-checkout-btn" data-base-inr="299" style="width: 100%;">
         Purchase Single Pass
       </button>
+      {% else %}
+      <p class="purchases-paused-note" style="width: 100%; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-muted); margin: 0;">Purchases paused during beta. <a href="/contact" style="color: var(--accent-cyan);">Contact us</a></p>
+      {% endif %}
     </div>
 
     <!-- Analyst 3-Pack -->
@@ -131,9 +141,13 @@
         <li>Unlimited PDF Downloads</li>
         <li>Never expires</li>
       </ul>
+      {% if purchases_enabled() %}
       <button onclick="openCheckout('analyst_3pack', 'Analyst 3-Pack', 699, 3.0)" class="btn btn-primary plan-checkout-btn" data-base-inr="699" style="width: 100%;">
         Purchase Analyst 3-Pack
       </button>
+      {% else %}
+      <p class="purchases-paused-note" style="width: 100%; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-muted); margin: 0;">Purchases paused during beta. <a href="/contact" style="color: var(--accent-cyan);">Contact us</a></p>
+      {% endif %}
     </div>
 
     <!-- Portfolio 10-Pack -->
@@ -153,9 +167,13 @@
         <li>Differential Analysis Audits</li>
         <li>Never expires</li>
       </ul>
+      {% if purchases_enabled() %}
       <button onclick="openCheckout('portfolio_10pack', 'Portfolio 10-Pack', 1799, 10.0)" class="btn btn-secondary plan-checkout-btn" data-base-inr="1799" style="width: 100%;">
         Purchase 10-Pack
       </button>
+      {% else %}
+      <p class="purchases-paused-note" style="width: 100%; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-muted); margin: 0;">Purchases paused during beta. <a href="/contact" style="color: var(--accent-cyan);">Contact us</a></p>
+      {% endif %}
     </div>
 
     <!-- Pro Monthly -->
@@ -175,9 +193,13 @@
         <li>Unlimited PDF Exports</li>
         <li>30-day Pro pass &middot; No auto-debit</li>
       </ul>
+      {% if purchases_enabled() %}
       <button onclick="openCheckout('pro_monthly', 'Pro Desk (Monthly)', 999, 40.0)" class="btn btn-secondary plan-checkout-btn" data-base-inr="999" style="width: 100%;">
         Subscribe Monthly
       </button>
+      {% else %}
+      <p class="purchases-paused-note" style="width: 100%; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-muted); margin: 0;">Purchases paused during beta. <a href="/contact" style="color: var(--accent-cyan);">Contact us</a></p>
+      {% endif %}
     </div>
   </div>
 
@@ -190,6 +212,7 @@
           High-volume credit packs for family offices, wealth managers and boutique equity research desks.
         </p>
       </div>
+      {% if purchases_enabled() %}
       <div style="display: flex; gap: 14px; flex-wrap: wrap;">
         <button onclick="openCheckout('b2b_50', 'Corporate 50-Pack', 5999, 50.0)" class="btn btn-secondary b2b-btn" data-base-inr="5999" data-label="Corporate 50-Pack">
           Corporate 50-Pack (₹5,999)
@@ -198,10 +221,14 @@
           Enterprise 150-Pack (₹16,999)
         </button>
       </div>
+      {% else %}
+      <p class="purchases-paused-note" style="text-align: right; font-size: 13px; font-weight: 600; color: var(--text-muted); margin: 0;">Purchases paused during beta</p>
+      {% endif %}
     </div>
   </div>
 
 
+  {% if purchases_enabled() %}
   <!-- Direct UPI Payment Section (razorpay.me/@moatnomics) -->
   <div style="margin-top: 36px; padding: 28px 36px; background: linear-gradient(135deg, rgba(14, 165, 233, 0.08) 0%, rgba(16, 185, 129, 0.08) 100%); border: 1px solid rgba(14, 165, 233, 0.25); border-radius: var(--radius-lg); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px;">
     <div style="display: flex; align-items: center; gap: 16px;">
@@ -223,6 +250,7 @@
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
     </a>
   </div>
+  {% endif %}
 
   <!-- FAQ Section -->
   <div style="max-width: 800px; margin: 60px auto 0;">

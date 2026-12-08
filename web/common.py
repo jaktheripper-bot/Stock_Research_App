@@ -20,7 +20,7 @@ from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.templating import Jinja2Templates
 
-from core.config import get_secret
+from core.config import get_secret, purchases_enabled
 from core.db import init_db, IST, MANDATORY_SEBI_DISCLAIMER
 from core.db.telemetry import infer_canonical_asset_path
 from core.db.users import get_user_by_email, is_ticker_unlocked_for_user
@@ -34,7 +34,8 @@ logger = logging.getLogger("equity_research.web.common")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 templates.env.globals["MANDATORY_SEBI_DISCLAIMER"] = MANDATORY_SEBI_DISCLAIMER
-from core.billing.switch import purchases_enabled, CREDITS_REQUEST_URL  # noqa: E402
+from core.billing.switch import CREDITS_REQUEST_URL  # noqa: E402
+# Called per render (not cached) so flipping PURCHASES_ENABLED needs no code change.
 templates.env.globals["purchases_enabled"] = purchases_enabled
 templates.env.globals["CREDITS_REQUEST_URL"] = CREDITS_REQUEST_URL
 templates.env.filters["asset_url"] = infer_canonical_asset_path

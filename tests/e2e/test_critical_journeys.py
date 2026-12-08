@@ -133,7 +133,8 @@ class TestPaymentIdempotencyReplayJourneys(unittest.TestCase):
         payment_id = f"pay_sim_e2e_replay_{uid_suffix}"
 
         # Execute simulated replay attack with unconfigured keys (pure simulation mode)
-        with mock.patch("core.billing.razorpay.get_razorpay_keys", return_value=("", "", False)):
+        with mock.patch("core.billing.razorpay.get_razorpay_keys", return_value=("", "", False)), \
+             mock.patch.dict(os.environ, {"PURCHASES_ENABLED": "1"}):
             order_resp = self.client.post(
                 "/api/create-order",
                 json={"plan_id": "single_pass", "user_id": self.user_id, "email": f"{self.user_id}@test.com"},

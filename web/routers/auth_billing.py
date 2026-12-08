@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 
+from core.config import purchases_enabled
 from core.auth.otp import create_email_otp, verify_email_otp, is_disposable_or_bot_email
 from core.auth.supabase_auth import get_supabase_auth_config, verify_supabase_access_token
 from core.db import get_or_create_user, get_user_by_id
@@ -507,8 +508,7 @@ _PURCHASES_OFF_DETAIL = "Purchases are not available. Ask for more research cred
 
 
 def _refuse_when_purchases_off() -> None:
-    """Archived checkout: refuse new orders while the purchases switch is off (core/billing/switch.py)."""
-    from core.billing.switch import purchases_enabled
+    """Archived checkout: refuse new orders while the purchases switch is off (core.config.purchases_enabled)."""
     if not purchases_enabled():
         raise HTTPException(status_code=410, detail=_PURCHASES_OFF_DETAIL)
 
