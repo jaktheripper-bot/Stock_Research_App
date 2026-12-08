@@ -540,8 +540,24 @@ def get_project_audit_by_id(audit_id: str) -> Optional[Dict[str, Any]]:
         conn.close()
 
 
-def prune_old_project_audit_logs(keep_last: int = 90, max_age_days: int = 45) -> Dict[str, int]:
-    """Prunes project_audit_logs retaining the keep_last newest runs and removes audit files older than max_age_days."""
+def _git_tracked_files(folder: Path) -> set:
+    """Files in `folder` that git tracks. Empty when git is absent (e.g. the hosted container)."""
+    import subprocess
+    try:
+        out = subprocess.run(
+            ["git", "ls-files", "-z", "--", "."], cwd=folder, capture_output=True, timeout=10, check=True
+        ).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.SubprocessError) as e:
+        logger.info("git not available for %s (%s); no audit files are treated as tracked.", folder, e)
+        return set()
+    return {(folder / name).resolve() for name in out.split("\0") if name}
+
+
+def prune_old_project_audit_logs(keep_last: int = 90, max_age_days: int = 45, audits_dir: Optional[Path] = None) -> Dict[str, int]:
+    """Prunes project_audit_logs retaining the keep_last newest runs and removes audit files older than max_age_days.
+
+    Reports that are saved in git are never deleted; only untracked, generated files are pruned.
+    """
     conn = get_db_connection()
     cursor = conn.cursor()
     use_pg = is_postgres_connection(conn)
@@ -568,12 +584,14 @@ def prune_old_project_audit_logs(keep_last: int = 90, max_age_days: int = 45) ->
 
     deleted_files = 0
     try:
-        import time
-        from pathlib import Path
-        audits_dir = Path(__file__).resolve().parent.parent.parent / "audits"
+        if audits_dir is None:
+            audits_dir = Path(__file__).resolve().parent.parent.parent / "audits"
         if audits_dir.exists():
             cutoff_time = time.time() - (max_age_days * 86400)
+            tracked = _git_tracked_files(audits_dir)
             for f in audits_dir.glob("project_audit_*.md"):
+                if f.resolve() in tracked:
+                    continue
                 if f.is_file() and f.stat().st_mtime < cutoff_time:
                     try:
                         f.unlink()

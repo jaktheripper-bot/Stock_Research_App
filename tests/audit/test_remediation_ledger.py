@@ -253,15 +253,21 @@ class TestStatefulRemediationLedger(unittest.TestCase):
         self.assertIn("core/test.py:15", plan_md)
         self.assertIn("INV_SQL_DIALECT_COMPAT", plan_md)
 
-        # Write to disk and check file exists
-        out_path = write_remediation_action_plan(
-            audit_id="AUD-TEST-001",
-            composite_score=88.0,
-            open_findings=open_findings,
-            summary_stats=summary_stats,
-            resolved_in_cycle=resolved
-        )
+        # Write to disk and check file exists (in a temp folder, never over the real audits/ plan)
+        import tempfile
+        from unittest.mock import patch
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        with patch("core.audit.remediation_plan.ACTION_PLAN_PATH", Path(tmp.name) / "REMEDIATION_ACTION_PLAN.md"):
+          out_path = write_remediation_action_plan(
+              audit_id="AUD-TEST-001",
+              composite_score=88.0,
+              open_findings=open_findings,
+              summary_stats=summary_stats,
+              resolved_in_cycle=resolved
+          )
         self.assertTrue(out_path.exists())
+        self.assertNotEqual(out_path, ACTION_PLAN_PATH)
         self.assertTrue(len(out_path.read_text(encoding="utf-8")) > 500)
 
     def test_closed_loop_remediation_cycle_execution(self):
@@ -283,6 +289,28 @@ class TestStatefulRemediationLedger(unittest.TestCase):
         # Step 1 should have verified the schema bounds (which pass) and resolved the finding!
         self.assertTrue(any(r["finding_hash"] == h_fixed for r in resolved_in_cycle))
         self.assertFalse(any(o["finding_hash"] == h_fixed for o in active_open))
+
+
+class TestSqlDialectIntegerColumns(unittest.TestCase):
+    """INV_SQL_DIALECT_COMPAT must not flag '= 1' on INTEGER columns, and must still flag BOOLEAN ones."""
+
+    def test_integer_column_is_not_flagged_but_boolean_is(self):
+        from core.audit.invariants import _declared_column_types, _alias_table, _is_integer_column
+        types = _declared_column_types([
+            "CREATE TABLE IF NOT EXISTS widgets (id INTEGER PRIMARY KEY, is_active INTEGER NOT NULL DEFAULT 1);",
+            "CREATE TABLE gadgets (id SERIAL PRIMARY KEY, is_live BOOLEAN DEFAULT TRUE);",
+            "ALTER TABLE gadgets ADD COLUMN IF NOT EXISTS has_flag SMALLINT DEFAULT 0",
+        ])
+        query = "SELECT w.id FROM widgets w JOIN gadgets AS g ON g.id = w.id WHERE w.is_active = 1"
+        self.assertTrue(_is_integer_column(types, _alias_table(query, "w"), "is_active"))
+        self.assertFalse(_is_integer_column(types, _alias_table(query, "g"), "is_live"))
+        self.assertTrue(_is_integer_column(types, "gadgets", "has_flag"))
+        self.assertFalse(_is_integer_column(types, _alias_table(query, "x"), "is_active"))  # unknown alias stays flagged
+
+    def test_savings_instruments_is_active_not_flagged(self):
+        from core.audit.invariants import scan_sql_dialect_parity
+        flagged = [f["target_file_or_route"] for f in scan_sql_dialect_parity()]
+        self.assertFalse([f for f in flagged if f.startswith("core/db/savings.py")], flagged)
 
 
 if __name__ == "__main__":
