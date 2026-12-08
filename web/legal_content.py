@@ -6,13 +6,15 @@ Complies with:
 - Consumer Protection (E-Commerce) Rules, 2020
 - SEBI (Research Analysts) Regulations, 2014 Safe-Harbor Disclaimers
 """
+import re
+
 
 from core.db.compliance import MANDATORY_SEBI_DISCLAIMER
 
 POLICIES = {
     "terms": {
         "title": "Terms and Conditions",
-        "last_updated": "October 2026",
+        "last_updated": "December 2026",
         "description": "Terms governing the use of Moatnomics and computational research synthesis services.",
         "content_html": """
         <h3>1. Acceptance of Terms</h3>
@@ -26,7 +28,11 @@ POLICIES = {
         <p>All data, risk flags, diagnostic scores, and AI-generated qualitative reports are provided strictly for informational, educational, and auditing purposes only. You are solely responsible for conducting independent due diligence and consulting a SEBI-registered financial advisor before making any capital allocation decisions.</p>
 
         <h3>4. User Accounts and Research Credits</h3>
+<!--purchases-on-->
         <p>Reading existing, pre-generated reports is completely free. Generating a fresh report from the latest filings requires Research Credits or an active subscription. Research Credits are non-transferable and possess no cash surrender value. Because generating a new report consumes real-time server compute and third-party data resources, credits are permanently expended upon execution and are strictly non-refundable. We reserve the right to suspend accounts and revoke credits without refund if we detect abusive behaviour or automated system exploitation.</p>
+<!--/purchases-on--><!--purchases-off-->
+        <p>Reading existing, pre-generated reports is completely free. Generating a fresh report from the latest filings, or unlocking a report's deep-dive sections, uses Research Credits. Research Credits are a free usage allowance that we assign to your account: new accounts receive a small starting allowance, and you can ask for more through the <a href="/contact?category=credits">contact page</a>. Credits cannot be bought, sold or transferred and have no cash value. We decide how many credits to assign, and we may suspend accounts or remove credits if we detect abusive behaviour or automated system exploitation.</p>
+<!--/purchases-off-->
 
         <h3>5. Intellectual Property</h3>
         <p>All software architecture, proprietary evaluation frameworks, user interfaces, branding, and aggregated data formats remain the exclusive intellectual property of Moatnomics. You may download individual research reports solely for personal, non-commercial use.</p>
@@ -48,7 +54,7 @@ POLICIES = {
         <p>We respect your privacy and enforce strict data minimization:</p>
         <ul>
             <li><strong>Account Information:</strong> When you sign in via Google OAuth or Email Magic Link, we collect your verified email address and basic profile display name.</li>
-            <li><strong>Transactional Data:</strong> For credit purchases, our payment partner (Razorpay) securely processes your payment. We store order IDs, transaction statuses, and invoice records. <em>We never store your credit/debit card numbers, UPI PINs, or banking passwords on our servers.</em></li>
+<!--purchases-on-->            <li><strong>Transactional Data:</strong> For credit purchases, our payment partner (Razorpay) securely processes your payment. We store order IDs, transaction statuses, and invoice records. <em>We never store your credit/debit card numbers, UPI PINs, or banking passwords on our servers.</em></li><!--/purchases-on-->
             <li><strong>Usage Logs:</strong> Anonymized query logs and feature telemetry to monitor API compute costs, server latency, and error diagnostics.</li>
         </ul>
 
@@ -75,7 +81,7 @@ POLICIES = {
         <h3>5. Third-Party Service Providers</h3>
         <p>We work with trusted third-party providers:</p>
         <ul>
-            <li><strong>Razorpay:</strong> Payment processing gateway (PCI-DSS Level 1 certified).</li>
+<!--purchases-on-->            <li><strong>Razorpay:</strong> Payment processing gateway (PCI-DSS Level 1 certified).</li><!--/purchases-on-->
             <li><strong>Supabase:</strong> Encrypted authentication and PostgreSQL database storage.</li>
             <li><strong>Enterprise Cloud AI Infrastructure:</strong> Secure cloud compute and inference clusters for quantitative data summarization under zero data retention policies.</li>
                     <li><strong>Transactional Email Delivery Provider:</strong> Sends our research emails and reports delivery, bounce and open events back to us.</li>
@@ -180,3 +186,22 @@ POLICIES = {
         """
     }
 }
+
+
+_ON_BLOCK = re.compile(r"<!--purchases-on-->.*?<!--/purchases-on-->", re.S)
+_OFF_BLOCK = re.compile(r"<!--purchases-off-->.*?<!--/purchases-off-->", re.S)
+
+
+def get_policy(key: str) -> dict:
+    """The policy page as currently in force.
+
+    Text that only applies while credits are sold sits between <!--purchases-on--> markers and the
+    free-credits wording between <!--purchases-off--> markers; the purchases switch
+    (core/billing/switch.py) decides which one is shown, so restoring purchases restores the text.
+    """
+    from core.billing.switch import purchases_enabled
+    policy = dict(POLICIES[key])
+    html = policy.get("content_html", "")
+    html = _OFF_BLOCK.sub("", html) if purchases_enabled() else _ON_BLOCK.sub("", html)
+    policy["content_html"] = html
+    return policy

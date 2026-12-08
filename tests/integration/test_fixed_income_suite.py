@@ -372,11 +372,35 @@ class TestDebtEngineAndRepository(unittest.TestCase):
         self.assertGreater(normalized["macaulay_duration_years"], 0.0)
 
 
+def _seed_unverified_sovereign_tables():
+    """Test fixture: read paths no longer seed, so write the (unverified) offline seeds explicitly."""
+    from core.db.connection import get_db_connection
+    from core.db.sovereign import (
+        DEFAULT_SDL_MATRIX,
+        DEFAULT_SOVEREIGN_BENCHMARKS,
+        refresh_daily_sovereign_benchmarks,
+        save_sovereign_benchmark,
+        save_sovereign_sdl_item,
+    )
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM sovereign_macro_rates")
+    conn.commit()
+    cur.close()
+    conn.close()
+    for b in DEFAULT_SOVEREIGN_BENCHMARKS:
+        save_sovereign_benchmark(dict(b))
+    for s in DEFAULT_SDL_MATRIX:
+        # SDL rows are hidden unless verified, so the page/API tests use officially-labelled fixture rows.
+        save_sovereign_sdl_item(dict(s, source="RBI_AUCTION_CUTOFF"))
+    refresh_daily_sovereign_benchmarks()  # writes the unverified macro seeds
+
+
 class TestSovereignEngineAndTerminal(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        for b in DEFAULT_SOVEREIGN_BENCHMARKS:
-            save_soVEREIGN_benchmark = save_sovereign_benchmark(b)
+        _seed_unverified_sovereign_tables()
         cls.client = TestClient(app)
 
     def test_sovereign_yield_curve_benchmarks(self):
@@ -420,6 +444,10 @@ class TestSovereignEngineAndTerminal(unittest.TestCase):
         self.assertIn("msf_rate", corridor)
         self.assertIn("cpi_inflation", corridor)
         self.assertEqual(corridor["repo_rate"]["value"], 6.50)
+        # Offline seeds must be flagged unverified, never presented as official figures.
+        for key in ("repo_rate", "sdf_rate", "msf_rate", "cpi_inflation"):
+            self.assertTrue(corridor[key]["is_fallback"], key)
+            self.assertIn("Unverified", corridor[key]["source"])
         self.assertEqual(corridor["sdf_rate"]["value"], 6.25)
         self.assertEqual(corridor["msf_rate"]["value"], 6.75)
         self.assertEqual(corridor["cpi_inflation"]["value"], 3.65)

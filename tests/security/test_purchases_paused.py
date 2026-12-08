@@ -2,8 +2,9 @@
 tests/security/test_purchases_paused.py
 =======================================
 Beta purchase pause (PURCHASES_ENABLED, off by default):
-1. With the flag unset or off, /api/create-order refuses before auth or Razorpay are touched.
-2. /pricing and / show no buy buttons and no direct UPI link, and say purchases are paused.
+1. With the flag unset or off, /api/create-order refuses (410) before auth or Razorpay are touched.
+2. /pricing redirects home and / shows no buy buttons and no direct UPI link
+   (selling is hidden entirely; see tests/outside_in/test_purchases_switched_off.py).
 3. With PURCHASES_ENABLED=1 the buy buttons and UPI link come back.
 4. Payment verification stays reachable while paused, so in-flight checkouts are still fulfilled.
 """
@@ -46,18 +47,16 @@ class TestPurchasesPausedRoutes(unittest.TestCase):
         with patch.dict(os.environ, {"PURCHASES_ENABLED": "0"}), \
              patch("web.routers.auth_billing.create_razorpay_order") as create_order:
             resp = self.client.post("/api/create-order", json={"plan_id": "single_pass"})
-        self.assertEqual(resp.status_code, 503)
-        self.assertIn("paused", resp.json()["detail"].lower())
+        self.assertEqual(resp.status_code, 410)
+        self.assertIn("not available", resp.json()["detail"].lower())
         create_order.assert_not_called()
 
     def test_pages_hide_purchase_options_when_paused(self):
         with patch.dict(os.environ, {"PURCHASES_ENABLED": "0"}):
-            pricing = self.client.get("/pricing")
+            pricing = self.client.get("/pricing", follow_redirects=False)
             home = self.client.get("/")
-        self.assertEqual(pricing.status_code, 200)
-        self.assertNotIn('onclick="openCheckout(', pricing.text)
-        self.assertNotIn("razorpay.me/@moatnomics", pricing.text)
-        self.assertIn("Purchases are paused during the beta.", pricing.text)
+        self.assertEqual(pricing.status_code, 302)
+        self.assertEqual(pricing.headers.get("location"), "/")
         self.assertEqual(home.status_code, 200)
         self.assertNotIn('onclick="openCheckout(', home.text)
         self.assertNotIn("razorpay.me/@moatnomics", home.text)

@@ -14,7 +14,7 @@
       We're Here to Help
     </h1>
     <p style="font-size: 16px; color: var(--text-secondary); max-width: 620px; margin: 0 auto; line-height: 1.6;">
-      Have a question regarding research credits, payment reconciliation, platform bugs, or regulatory governance? Sign in with your Moatnomics account and submit a tracked ticket below.
+      Have a question about research credits{% if purchases_enabled() %}, payment reconciliation{% endif %}, platform bugs, or regulatory governance? Sign in with your Moatnomics account and submit a tracked ticket below.
     </p>
   </div>
 
@@ -100,7 +100,10 @@
             Category <span style="color: var(--accent-rose);">*</span>
           </label>
           <select id="contactCategory" name="category" style="width: 100%; box-sizing: border-box; padding: 12px 14px; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-primary); font-size: 16px;">
+            <option value="credits" {% if form_cat == 'credits' %}selected{% endif %}>Request More Research Credits</option>
+            {% if purchases_enabled() %}
             <option value="billing" {% if form_cat == 'billing' %}selected{% endif %}>Billing / Payment Dispute / Refund</option>
+            {% endif %}
             <option value="synthesis" {% if form_cat == 'synthesis' %}selected{% endif %}>Report Generation / Data Issue</option>
             <option value="bug" {% if form_cat == 'bug' %}selected{% endif %}>Bug Report / Platform Technical Issue</option>
             <option value="grievance" {% if form_cat == 'grievance' %}selected{% endif %}>Statutory Grievance / Compliance</option>
@@ -228,12 +231,21 @@
         </div>
       </div>
 
+      {% if purchases_enabled() %}
       <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 20px;">
         <h5 style="font-size: 14px; font-weight: 700; color: var(--text-primary); margin-bottom: 8px;">Payment Reconciliation Note</h5>
         <p style="font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 0;">
           For payment disputes or credit top-ups, please quote your 14-character Payment ID (e.g. <code>pay_...</code>) or Order ID in your message so it can be verified directly in our ledger.
         </p>
       </div>
+      {% else %}
+      <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 20px;">
+        <h5 style="font-size: 14px; font-weight: 700; color: var(--text-primary); margin-bottom: 8px;">Need More Research Credits?</h5>
+        <p style="font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 0;">
+          Credits are free while we're in this early stage. Choose <strong>Request More Research Credits</strong>, tell us briefly what you're researching, and we'll add credits to the account you're signed in with.
+        </p>
+      </div>
+      {% endif %}
     </div>
 
   </div>

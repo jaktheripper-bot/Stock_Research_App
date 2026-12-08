@@ -13,6 +13,10 @@ from core.db.connection import get_db_connection, get_supabase_url, get_placehol
 logger = logging.getLogger("equity_research.core.db.sovereign")
 
 # Curated, authoritative baseline sovereign yield curve based on latest RBI auction cut-offs
+ANCHOR_MAX_AGE_DAYS = 45  # a verified curve observation older than this stops being an anchor
+
+UNVERIFIED_SEED_SOURCE = "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
+
 DEFAULT_SOVEREIGN_BENCHMARKS = [
     {
         "tenor_label": "91D_TBILL",
@@ -20,7 +24,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 0.25,
         "cut_off_yield": 6.84,
         "auction_date": "2026-10-01",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "182D_TBILL",
@@ -28,7 +32,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 0.50,
         "cut_off_yield": 6.92,
         "auction_date": "2026-10-01",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "364D_TBILL",
@@ -36,7 +40,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 1.00,
         "cut_off_yield": 6.96,
         "auction_date": "2026-10-01",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "2Y_GSEC",
@@ -44,7 +48,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 2.00,
         "cut_off_yield": 7.02,
         "auction_date": "2026-09-26",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "3Y_GSEC",
@@ -52,7 +56,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 3.00,
         "cut_off_yield": 7.05,
         "auction_date": "2026-09-26",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "5Y_GSEC",
@@ -60,7 +64,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 5.00,
         "cut_off_yield": 7.08,
         "auction_date": "2026-09-26",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "5Y_SGRB",
@@ -68,7 +72,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 5.00,
         "cut_off_yield": 7.05,
         "auction_date": "2026-09-26",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "7Y_GSEC",
@@ -76,7 +80,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 7.00,
         "cut_off_yield": 7.10,
         "auction_date": "2026-09-26",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "10Y_GSEC",
@@ -84,7 +88,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 10.00,
         "cut_off_yield": 7.12,
         "auction_date": "2026-10-03",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "10Y_SGRB",
@@ -92,7 +96,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 10.00,
         "cut_off_yield": 7.08,
         "auction_date": "2026-10-03",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "10Y_SDL",
@@ -100,7 +104,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 10.00,
         "cut_off_yield": 7.45,
         "auction_date": "2026-09-30",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "14Y_GSEC",
@@ -108,7 +112,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 14.00,
         "cut_off_yield": 7.18,
         "auction_date": "2026-09-19",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "20Y_GSEC",
@@ -116,7 +120,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 20.00,
         "cut_off_yield": 7.21,
         "auction_date": "2026-09-19",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "30Y_GSEC",
@@ -124,7 +128,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 30.00,
         "cut_off_yield": 7.24,
         "auction_date": "2026-09-19",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "40Y_GSEC",
@@ -132,7 +136,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 40.00,
         "cut_off_yield": 7.32,
         "auction_date": "2026-09-19",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     },
     {
         "tenor_label": "50Y_GSEC",
@@ -140,7 +144,7 @@ DEFAULT_SOVEREIGN_BENCHMARKS = [
         "maturity_years": 50.00,
         "cut_off_yield": 7.46,
         "auction_date": "2026-09-12",
-        "source": "RBI_AUCTION_CUTOFF"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     }
 ]
 
@@ -302,7 +306,7 @@ DEFAULT_MACRO_RATES = [
         "metric_value": 3.47,
         "unit": "%",
         "period_label": "Nominal 10Y (7.12%) minus Headline CPI (3.65%)",
-        "source": "Moatnomics Calculation (Baseline Reference)"
+        "source": "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
     }
 ]
 
@@ -361,6 +365,143 @@ from core.db.etf_universe import CANONICAL_ETF_UNIVERSE
 DEFAULT_ETF_MATRIX = CANONICAL_ETF_UNIVERSE
 
 
+def ensure_sovereign_provenance_columns(cursor, is_pg: bool) -> None:
+    """Schema v055 (additive, idempotent): provenance for curve, SDL and history rows + ingest log."""
+    unv = UNVERIFIED_SEED_SOURCE
+    if is_pg:
+        cursor.execute("ALTER TABLE sovereign_benchmarks ADD COLUMN IF NOT EXISTS security_name VARCHAR(120);")
+        cursor.execute("ALTER TABLE sovereign_benchmarks ADD COLUMN IF NOT EXISTS source_ref VARCHAR(240);")
+        cursor.execute(f"ALTER TABLE sovereign_curve_history ADD COLUMN IF NOT EXISTS source VARCHAR(100) DEFAULT '{unv}';")
+        cursor.execute(f"ALTER TABLE sovereign_sdl_spreads ADD COLUMN IF NOT EXISTS source VARCHAR(100) DEFAULT '{unv}';")
+        cursor.execute("ALTER TABLE sovereign_sdl_spreads ADD COLUMN IF NOT EXISTS source_ref VARCHAR(240);")
+        cursor.execute("ALTER TABLE sovereign_sdl_spreads ADD COLUMN IF NOT EXISTS observed_date VARCHAR(20);")
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS sovereign_ingest_log (
+                prid INTEGER PRIMARY KEY,
+                category VARCHAR(30) NOT NULL,
+                status VARCHAR(30) NOT NULL,
+                observed_date VARCHAR(20),
+                source_ref VARCHAR(240),
+                scanned_at TIMESTAMPTZ DEFAULT now()
+            );
+        """)
+        return
+    def _add(table: str, col: str, ddl: str) -> None:
+        cols = {r[1] for r in cursor.execute(f"PRAGMA table_info({table})").fetchall()}
+        if col not in cols:
+            cursor.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl};")
+    _add("sovereign_benchmarks", "security_name", "TEXT")
+    _add("sovereign_benchmarks", "source_ref", "TEXT")
+    _add("sovereign_curve_history", "source", f"TEXT DEFAULT '{unv}'")
+    _add("sovereign_sdl_spreads", "source", f"TEXT DEFAULT '{unv}'")
+    _add("sovereign_sdl_spreads", "source_ref", "TEXT")
+    _add("sovereign_sdl_spreads", "observed_date", "TEXT")
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS sovereign_ingest_log (
+            prid INTEGER PRIMARY KEY,
+            category TEXT NOT NULL,
+            status TEXT NOT NULL,
+            observed_date TEXT,
+            source_ref TEXT,
+            scanned_at TEXT DEFAULT (datetime('now'))
+        );
+    """)
+
+
+def save_verified_benchmark_observation(obs: Dict[str, Any]) -> bool:
+    """Upserts one dated, officially sourced observation. An older auction never replaces a newer one,
+    and a row without a source reference or a valid ISO auction date is refused."""
+    try:
+        obs_date = datetime.strptime(str(obs.get("auction_date")), "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        logger.warning("Refused benchmark observation without ISO auction date: %s", obs.get("tenor_label"))
+        return False
+    if not obs.get("source_ref") or not _is_verified_source_label(obs.get("source")):
+        logger.warning("Refused benchmark observation without verified source/reference: %s", obs.get("tenor_label"))
+        return False
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    p = get_placeholder()
+    is_pg = bool(get_supabase_url()) or is_postgres_connection(conn)
+    now_expr = "now()" if is_pg else "(datetime('now', '+5 hours', '+30 minutes') || '+05:30')"
+    excl = "EXCLUDED" if is_pg else "excluded"
+    try:
+        cursor.execute(f"SELECT auction_date, source FROM sovereign_benchmarks WHERE tenor_label = {p}", (obs["tenor_label"],))
+        prev = cursor.fetchone()
+        if prev and _is_verified_source_label(prev[1]):
+            try:
+                if datetime.strptime(str(prev[0]), "%Y-%m-%d").date() > obs_date:
+                    return False
+            except ValueError:
+                pass
+        cursor.execute(
+            f"""INSERT INTO sovereign_benchmarks (tenor_label, instrument_type, maturity_years, cut_off_yield,
+                    auction_date, source, security_name, source_ref, updated_at)
+                VALUES ({p},{p},{p},{p},{p},{p},{p},{p},{now_expr})
+                ON CONFLICT (tenor_label) DO UPDATE SET
+                    instrument_type = {excl}.instrument_type, maturity_years = {excl}.maturity_years,
+                    cut_off_yield = {excl}.cut_off_yield, auction_date = {excl}.auction_date,
+                    source = {excl}.source, security_name = {excl}.security_name,
+                    source_ref = {excl}.source_ref, updated_at = {now_expr}""",
+            (obs["tenor_label"], obs["instrument_type"], float(obs["maturity_years"]), float(obs["cut_off_yield"]),
+             obs_date.isoformat(), str(obs["source"]), obs.get("security_name"), str(obs["source_ref"])),
+        )
+        conn.commit()
+        return True
+    except Exception as e:
+        logger.error(f"Error saving verified benchmark {obs.get('tenor_label')}: {e}")
+        conn.rollback()
+        return False
+    finally:
+        cursor.close()
+        conn.close()
+
+
+def save_sdl_observation(obs: Dict[str, Any]) -> bool:
+    """Upserts a state's latest officially sourced SDL observation. Fiscal tier and debt/GSDP are marked
+    NOT_SOURCED (they are not part of any RBI auction release) and must not be rendered as ratings."""
+    try:
+        obs_date = datetime.strptime(str(obs.get("observed_date")), "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return False
+    if not obs.get("source_ref") or not _is_verified_source_label(obs.get("source")):
+        return False
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    p = get_placeholder()
+    is_pg = bool(get_supabase_url()) or is_postgres_connection(conn)
+    now_expr = "now()" if is_pg else "(datetime('now', '+5 hours', '+30 minutes') || '+05:30')"
+    excl = "EXCLUDED" if is_pg else "excluded"
+    try:
+        cursor.execute(f"SELECT observed_date, source FROM sovereign_sdl_spreads WHERE state_name = {p}", (obs["state_name"],))
+        prev = cursor.fetchone()
+        if prev and prev[0] and _is_verified_source_label(prev[1]) and str(prev[0]) > obs_date.isoformat():
+            return False
+        code = obs.get("state_code") or str(obs["state_name"]).upper()[:2]
+        cursor.execute(
+            f"""INSERT INTO sovereign_sdl_spreads (state_name, state_code, tenor_years, cut_off_yield, spread_over_gsec_bps,
+                    fiscal_tier, debt_to_gsdp_pct, auction_date, source, source_ref, observed_date, updated_at)
+                VALUES ({p},{p},{p},{p},{p},'NOT_SOURCED',0.0,{p},{p},{p},{p},{now_expr})
+                ON CONFLICT (state_name) DO UPDATE SET
+                    state_code = {excl}.state_code, tenor_years = {excl}.tenor_years, cut_off_yield = {excl}.cut_off_yield,
+                    spread_over_gsec_bps = {excl}.spread_over_gsec_bps, fiscal_tier = 'NOT_SOURCED', debt_to_gsdp_pct = 0.0,
+                    auction_date = {excl}.auction_date, source = {excl}.source, source_ref = {excl}.source_ref,
+                    observed_date = {excl}.observed_date, updated_at = {now_expr}""",
+            (obs["state_name"], code, float(obs["tenor_years"]), float(obs["cut_off_yield"]),
+             float(obs["spread_over_gsec_bps"]), obs_date.isoformat(), str(obs["source"]), str(obs["source_ref"]),
+             obs_date.isoformat()),
+        )
+        conn.commit()
+        return True
+    except Exception as e:
+        logger.error(f"Error saving SDL observation {obs.get('state_name')}: {e}")
+        conn.rollback()
+        return False
+    finally:
+        cursor.close()
+        conn.close()
+
+
 def save_sovereign_benchmark(bench: Dict[str, Any]) -> bool:
     """Inserts or updates a sovereign benchmark yield entry."""
     conn = get_db_connection()
@@ -414,8 +555,10 @@ def save_sovereign_benchmark(bench: Dict[str, Any]) -> bool:
             bench["instrument_type"],
             float(bench["maturity_years"]),
             float(bench["cut_off_yield"]),
-            str(bench.get("auction_date", datetime.now(IST).strftime("%Y-%m-%d"))),
-            str(bench.get("source", "RBI_AUCTION_CUTOFF")),
+            # Never stamp "today" as an auction date: a missing date stays blank (column is NOT NULL until v052).
+            (str(bench["auction_date"]) if bench.get("auction_date") else ""),
+            # Anything saved without an explicit source is an unverified seed, never an official cut-off.
+            str(bench.get("source") or UNVERIFIED_SEED_SOURCE),
         )
         cursor.execute(query, params)
         conn.commit()
@@ -429,11 +572,12 @@ def save_sovereign_benchmark(bench: Dict[str, Any]) -> bool:
         conn.close()
 
 
-def get_sovereign_yield_curve(auto_seed: bool = True) -> List[Dict[str, Any]]:
-    """Returns the sovereign yield curve sorted in ascending order by maturity.
+def get_sovereign_yield_curve(auto_seed: bool = False) -> List[Dict[str, Any]]:
+    """Returns the persisted sovereign yield curve sorted ascending by maturity.
 
-    When `auto_seed=False`, strictly returns only persisted DB rows without inserting
-    or substituting baseline assumptions.
+    Read-only: it never inserts seed rows and never substitutes assumed values when the table
+    is empty or the database is unreachable (returns []). `auto_seed` is accepted only so older
+    callers keep working; it has no effect.
     """
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -441,27 +585,11 @@ def get_sovereign_yield_curve(auto_seed: bool = True) -> List[Dict[str, Any]]:
     try:
         cursor.execute("""
             SELECT id, tenor_label, instrument_type, maturity_years, cut_off_yield,
-                   auction_date, source, updated_at
+                   auction_date, source, updated_at, security_name, source_ref
             FROM sovereign_benchmarks
             ORDER BY maturity_years ASC, instrument_type ASC;
         """)
         rows = cursor.fetchall()
-
-        if not rows and auto_seed:
-            # Seed baseline curve only when table is completely empty and caller opted in
-            logger.info("Synchronizing baseline suite of sovereign benchmarks...")
-            for b in DEFAULT_SOVEREIGN_BENCHMARKS:
-                b_seed = dict(b)
-                b_seed["source"] = "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
-                save_sovereign_benchmark(b_seed)
-            cursor.execute("""
-                SELECT id, tenor_label, instrument_type, maturity_years, cut_off_yield,
-                       auction_date, source, updated_at
-                FROM sovereign_benchmarks
-                ORDER BY maturity_years ASC, instrument_type ASC;
-            """)
-            rows = cursor.fetchall()
-
         results = []
         for r in rows:
             results.append({
@@ -473,21 +601,13 @@ def get_sovereign_yield_curve(auto_seed: bool = True) -> List[Dict[str, Any]]:
                 "auction_date": str(r[5]) if r[5] is not None else None,
                 "source": r[6],
                 "updated_at": str(r[7]),
+                "security_name": r[8],
+                "source_ref": r[9],
             })
         return results
     except Exception as e:
         logger.error(f"Error fetching sovereign yield curve: {e}")
-        if not auto_seed:
-            return []
-        return [
-            {
-                **b,
-                "auction_date": None,
-                "source": "ASSUMED_FALLBACK (DB_UNAVAILABLE)",
-                "is_fallback": True,
-            }
-            for b in DEFAULT_SOVEREIGN_BENCHMARKS
-        ]
+        return []
     finally:
         cursor.close()
         conn.close()
@@ -496,98 +616,72 @@ def get_sovereign_yield_curve(auto_seed: bool = True) -> List[Dict[str, Any]]:
 get_all_sovereign_benchmarks = get_sovereign_yield_curve
 
 
-def fetch_live_rbi_ccil_yield_curve(data_source: str = "CCIL_LIVE") -> Dict[str, Any]:
+def fetch_live_rbi_ccil_yield_curve(data_source: str = "RBI_AUCTION_CUTOFF") -> Dict[str, Any]:
+    """Pulls official RBI auction results (T-bill, G-Sec, SDL) into the database.
+
+    The name is kept for the reality-audit gate. Behind `SOVEREIGN_LIVE_INGEST=1` it runs the RBI press-release
+    ingester (core/ingestion/rbi_auctions.py); otherwise it is inert and reports STATUTORY_BASELINE. CCIL is not
+    used: its terms of use forbid automated collection and commercial use.
     """
-    Attempts to fetch live sovereign yield curve and benchmark rates from official CCIL / RBI / FBIL feeds.
-    Tracks explicit data_source ('CCIL_LIVE', 'RBI_AUCTION_CUTOFF', 'FBIL_MIBOR_CURVE', 'FALLBACK_HISTORICAL').
-    Returns dictionary with fetched rates and status.
-    """
-    logger.info(f"Probing live sovereign yield curve from data source: {data_source}...")
-    import requests
-    import certifi
-    live_benchmarks = []
-    source_tag = data_source
-    success = False
+    from core.ingestion.rbi_auctions import ingest_enabled, ingest_rbi_auctions
 
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-        "Accept": "application/json, text/html, */*",
-    }
-
-    try:
-        resp = requests.get("https://www.fbil.org.in", headers=headers, timeout=3, verify=certifi.where())
-        if resp.status_code == 200 and live_benchmarks:
-            source_tag = "FBIL_LIVE"
-            success = True
-            logger.info("Connected to live sovereign market endpoint: FBIL_LIVE")
-        else:
-            source_tag = "STATIC_BASELINE_REFERENCE"
-            success = False
-    except Exception as fetch_err:
-        logger.warning(f"Live sovereign endpoint probe notice ({data_source}): {fetch_err}. Retaining verified statutory cut-offs.")
-        source_tag = "FALLBACK_HISTORICAL"
-
+    if not ingest_enabled():
+        return {"status": "STATUTORY_BASELINE", "data_source": "STATIC_BASELINE_REFERENCE",
+                "live_benchmarks": [], "is_live": False, "ingest": {"enabled": False}}
+    logger.info("Ingesting RBI auction results (T-bill, G-Sec, SDL)...")
+    summary = ingest_rbi_auctions()
+    wrote = int(summary.get("benchmarks", 0)) + int(summary.get("sdl", 0))
     return {
-        "status": "LIVE_FETCHED" if (success and live_benchmarks) else "STATUTORY_BASELINE",
-        "data_source": source_tag,
-        "live_benchmarks": live_benchmarks,
-        "is_live": bool(success and live_benchmarks)
+        "status": "LIVE_FETCHED" if wrote else ("FEED_UNAVAILABLE" if not summary.get("rss_ok") else "NO_NEW_OBSERVATIONS"),
+        "data_source": "RBI_AUCTION_CUTOFF",
+        "live_benchmarks": [],
+        "is_live": bool(wrote),
+        "ingest": summary,
     }
 
 
 def save_sovereign_curve_snapshot(edition_date: Optional[str] = None) -> int:
-    """Records the daily yield curve points into sovereign_curve_history with UNIQUE(snapshot_key, tenor_label).
-    Returns the number of curve points saved.
+    """Records verified curve observations into sovereign_curve_history, keyed by each observation's own
+    auction date (never by the run date), so a stale point is never re-stamped as today's curve.
+    Idempotent via UNIQUE(snapshot_key, tenor_label). Returns the number of points written.
     """
-    if not edition_date:
-        edition_date = datetime.now(IST).strftime("%Y-%m-%d")
-
-    curve = get_sovereign_yield_curve()
-    if not curve:
+    curve = [pt for pt in get_sovereign_yield_curve() if _is_verified_source_label(pt.get("source"))]
+    points = []
+    for pt in curve:
+        try:
+            key = datetime.strptime(str(pt.get("auction_date")), "%Y-%m-%d").date().isoformat()
+        except (TypeError, ValueError):
+            continue
+        points.append((key, pt))
+    if not points:
+        logger.info("No verified, dated sovereign curve points; skipping history snapshot.")
         return 0
 
     conn = get_db_connection()
     cursor = conn.cursor()
     p = get_placeholder()
     is_pg = bool(get_supabase_url()) or is_postgres_connection(conn)
-
+    excl = "EXCLUDED" if is_pg else "excluded"
     saved = 0
     try:
-        for pt in curve:
-            tenor = pt["tenor_label"]
-            maturity = float(pt["maturity_years"])
-            yield_pct = float(pt["cut_off_yield"])
-
-            if is_pg:
-                query = f"""
-                    INSERT INTO sovereign_curve_history (
-                        snapshot_key, tenor_label, maturity_years, yield_pct
-                    ) VALUES ({p}, {p}, {p}, {p})
+        for key, pt in points:
+            cursor.execute(
+                f"""INSERT INTO sovereign_curve_history (snapshot_key, tenor_label, maturity_years, yield_pct, source)
+                    VALUES ({p}, {p}, {p}, {p}, {p})
                     ON CONFLICT (snapshot_key, tenor_label) DO UPDATE SET
-                        maturity_years = EXCLUDED.maturity_years,
-                        yield_pct = EXCLUDED.yield_pct;
-                """
-            else:
-                query = f"""
-                    INSERT INTO sovereign_curve_history (
-                        snapshot_key, tenor_label, maturity_years, yield_pct
-                    ) VALUES ({p}, {p}, {p}, {p})
-                    ON CONFLICT (snapshot_key, tenor_label) DO UPDATE SET
-                        maturity_years = excluded.maturity_years,
-                        yield_pct = excluded.yield_pct;
-                """
-            cursor.execute(query, (edition_date, tenor, maturity, yield_pct))
+                        maturity_years = {excl}.maturity_years, yield_pct = {excl}.yield_pct, source = {excl}.source;""",
+                (key, pt["tenor_label"], float(pt["maturity_years"]), float(pt["cut_off_yield"]), str(pt["source"])),
+            )
             saved += 1
-
         conn.commit()
-        logger.info(f"Recorded sovereign curve history snapshot for {edition_date}: {saved} points.")
+        logger.info(f"Recorded {saved} verified sovereign curve history points.")
     except Exception as e:
-        logger.error(f"Error saving sovereign curve snapshot for {edition_date}: {e}")
+        logger.error(f"Error saving sovereign curve snapshot: {e}")
         conn.rollback()
+        saved = 0
     finally:
         cursor.close()
         conn.close()
-
     return saved
 
 
@@ -639,39 +733,26 @@ def refresh_daily_sovereign_benchmarks(edition_date: Optional[str] = None) -> Di
 
     logger.info(f"Synchronizing statutory sovereign benchmarks for edition date: {edition_date}...")
     
-    # Check for live RBI/CCIL yield curve feed
-    live_feed = fetch_live_rbi_ccil_yield_curve(data_source="CCIL_LIVE")
-    active_source = live_feed.get("data_source", "RBI_AUCTION_CUTOFF")
-    is_live = live_feed.get("is_live", False)
+    # Official RBI auction ingestion (inert unless SOVEREIGN_LIVE_INGEST=1)
+    live_feed = fetch_live_rbi_ccil_yield_curve()
+    active_source = live_feed.get("data_source", "STATIC_BASELINE_REFERENCE")
+    is_live = bool(live_feed.get("is_live", False))
 
     existing_bench_map = {
-        pt["tenor_label"]: pt for pt in get_sovereign_yield_curve(auto_seed=False)
+        pt["tenor_label"]: pt for pt in get_sovereign_yield_curve()
     }
     benchmarks_updated = 0
     for bench in DEFAULT_SOVEREIGN_BENCHMARKS:
+        if bench["tenor_label"] in existing_bench_map:
+            benchmarks_updated += 1  # keep whatever is persisted (verified observation or earlier seed)
+            continue
         b_copy = dict(bench)
-        prev_b = existing_bench_map.get(bench["tenor_label"])
-        # Only update existing benchmark if a live auction cut-off was verified
-        if is_live and live_feed.get("live_benchmarks"):
-            b_copy["auction_date"] = str(live_feed.get("auction_date") or edition_date)
-            b_copy["source"] = active_source
-            if save_sovereign_benchmark(b_copy):
-                benchmarks_updated += 1
-        elif prev_b is not None:
-            # Preserve existing persisted benchmark without reverting rate or fabricating source
+        b_copy["source"] = UNVERIFIED_SEED_SOURCE
+        if save_sovereign_benchmark(b_copy):
             benchmarks_updated += 1
-        else:
-            b_copy["source"] = "STATIC_BASELINE_REFERENCE (Unverified Offline Seed)"
-            if save_sovereign_benchmark(b_copy):
-                benchmarks_updated += 1
 
-    sdl_updated = 0
-    for sdl in DEFAULT_SDL_MATRIX:
-        s_copy = dict(sdl)
-        if is_live and live_feed.get("live_benchmarks"):
-            s_copy["auction_date"] = str(live_feed.get("auction_date") or edition_date)
-        if save_sovereign_sdl_item(s_copy):
-            sdl_updated += 1
+    # SDL rows come only from official auction results (ingester); seeds are never written here.
+    sdl_updated = int((live_feed.get("ingest") or {}).get("sdl", 0))
 
     # Synchronize macro monetary corridor rates without restamping updated_at or reverting live updates
     macro_updated = 0
@@ -730,8 +811,26 @@ def refresh_daily_sovereign_benchmarks(edition_date: Optional[str] = None) -> Di
     # Record daily term-structure snapshot into sovereign_curve_history
     curve_snapshots = save_sovereign_curve_snapshot(edition_date)
 
+    from core.ingestion.rbi_auctions import ingest_enabled as _ingest_on
+
+    newest_verified = max(
+        (pt["auction_date"] for pt in get_sovereign_yield_curve()
+         if _is_verified_source_label(pt.get("source")) and pt.get("auction_date")),
+        default=None,
+    )
+    stale_days = None
+    if newest_verified:
+        try:
+            stale_days = (datetime.now(IST).date() - datetime.strptime(newest_verified[:10], "%Y-%m-%d").date()).days
+        except ValueError:
+            stale_days = None
+    if _ingest_on() and (newest_verified is None or stale_days is None or stale_days > 10):
+        logger.error("SOVEREIGN_STALE: no verified sovereign observation in the last 10 days (newest=%s).", newest_verified)
+
     summary = {
         "status": "SUCCESS",
+        "newest_verified_observation": newest_verified,
+        "stale_days": stale_days,
         "edition_date": edition_date,
         "data_source": active_source,
         "is_live": is_live,
@@ -802,9 +901,10 @@ def save_sovereign_sdl_item(item: Dict[str, Any]) -> bool:
                 INSERT INTO sovereign_sdl_spreads (
                     state_name, state_code, tenor_years, cut_off_yield,
                     spread_over_gsec_bps, fiscal_tier, debt_to_gsdp_pct,
-                    auction_date, updated_at
-                ) VALUES ({p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, now())
+                    auction_date, source, updated_at
+                ) VALUES ({p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, now())
                 ON CONFLICT (state_name) DO UPDATE SET
+                    source = EXCLUDED.source,
                     state_code = EXCLUDED.state_code,
                     tenor_years = EXCLUDED.tenor_years,
                     cut_off_yield = EXCLUDED.cut_off_yield,
@@ -819,9 +919,10 @@ def save_sovereign_sdl_item(item: Dict[str, Any]) -> bool:
                 INSERT INTO sovereign_sdl_spreads (
                     state_name, state_code, tenor_years, cut_off_yield,
                     spread_over_gsec_bps, fiscal_tier, debt_to_gsdp_pct,
-                    auction_date, updated_at
-                ) VALUES ({p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, (datetime('now', '+5 hours', '+30 minutes') || '+05:30'))
+                    auction_date, source, updated_at
+                ) VALUES ({p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, (datetime('now', '+5 hours', '+30 minutes') || '+05:30'))
                 ON CONFLICT (state_name) DO UPDATE SET
+                    source = excluded.source,
                     state_code = excluded.state_code,
                     tenor_years = excluded.tenor_years,
                     cut_off_yield = excluded.cut_off_yield,
@@ -839,7 +940,8 @@ def save_sovereign_sdl_item(item: Dict[str, Any]) -> bool:
             float(item["spread_over_gsec_bps"]),
             item.get("fiscal_tier", "TIER_1_PRUDENT"),
             float(item.get("debt_to_gsdp_pct", 0.0)),
-            str(item.get("auction_date", "2026-09-30")),
+            str(item.get("auction_date") or ""),
+            str(item.get("source") or UNVERIFIED_SEED_SOURCE),
         )
         cursor.execute(query, params)
         conn.commit()
@@ -853,8 +955,12 @@ def save_sovereign_sdl_item(item: Dict[str, Any]) -> bool:
         conn.close()
 
 
-def get_sovereign_sdl_matrix() -> List[Dict[str, Any]]:
-    """Returns State Development Loan (SDL) benchmarks across states ranked by spread."""
+def get_sovereign_sdl_matrix(verified_only: bool = True) -> List[Dict[str, Any]]:
+    """Returns State Development Loan observations ranked by spread.
+
+    Read-only. By default only rows with a verified, referenced source are returned, so seeded rows
+    are hidden (Pending) until an official RBI auction result replaces them.
+    """
     conn = get_db_connection()
     cursor = conn.cursor()
 
@@ -862,20 +968,15 @@ def get_sovereign_sdl_matrix() -> List[Dict[str, Any]]:
         cursor.execute("""
             SELECT id, state_name, state_code, tenor_years, cut_off_yield,
                    spread_over_gsec_bps, fiscal_tier, debt_to_gsdp_pct,
-                   auction_date, updated_at
+                   auction_date, updated_at, source, source_ref, observed_date
             FROM sovereign_sdl_spreads
             ORDER BY spread_over_gsec_bps ASC;
         """)
-        rows = cursor.fetchall()
-
-        if not rows:
-            logger.info("SDL spreads table empty. Initializing baseline SDL benchmarks...")
-            for s in DEFAULT_SDL_MATRIX:
-                save_sovereign_sdl_item(s)
-            return sorted(DEFAULT_SDL_MATRIX, key=lambda x: x["spread_over_gsec_bps"])
-
         results = []
-        for r in rows:
+        for r in cursor.fetchall():
+            verified = _is_verified_source_label(r[10])
+            if verified_only and not verified:
+                continue
             results.append({
                 "id": r[0],
                 "state_name": r[1],
@@ -887,11 +988,15 @@ def get_sovereign_sdl_matrix() -> List[Dict[str, Any]]:
                 "debt_to_gsdp_pct": float(r[7]),
                 "auction_date": str(r[8]),
                 "updated_at": str(r[9]),
+                "source": r[10],
+                "source_ref": r[11],
+                "observed_date": r[12],
+                "is_verified": verified,
             })
         return results
     except Exception as e:
         logger.error(f"Error fetching SDL matrix: {e}")
-        return sorted(DEFAULT_SDL_MATRIX, key=lambda x: x["spread_over_gsec_bps"])
+        return []
     finally:
         cursor.close()
         conn.close()
@@ -901,11 +1006,11 @@ get_sdl_state_spreads = get_sovereign_sdl_matrix
 
 
 
-def get_macro_monetary_corridor(auto_seed: bool = True) -> Dict[str, Any]:
+def get_macro_monetary_corridor(auto_seed: bool = False) -> Dict[str, Any]:
     """Returns policy rates (Repo, SDF, MSF), CPI inflation, and real yield metrics.
 
-    When `auto_seed=False`, returns strictly persisted DB rows without auto-inserting
-    baseline reference figures.
+    Read-only: never inserts baseline figures nor substitutes assumed values on error.
+    `auto_seed` is accepted for backward compatibility and ignored.
     """
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -916,18 +1021,6 @@ def get_macro_monetary_corridor(auto_seed: bool = True) -> Dict[str, Any]:
             FROM sovereign_macro_rates;
         """)
         rows = cursor.fetchall()
-
-        if not rows and auto_seed:
-            p = get_placeholder()
-            for m in DEFAULT_MACRO_RATES:
-                metric_name_val = m.get("metric_name") or m.get("indicator_name", "")
-                q = f"""INSERT INTO sovereign_macro_rates
-                       (metric_key, metric_name, metric_value, unit, period_label, source)
-                       VALUES ({p},{p},{p},{p},{p},{p}) ON CONFLICT (metric_key) DO NOTHING;"""
-                cursor.execute(q, (m["metric_key"], metric_name_val, m["metric_value"], m["unit"], m["period_label"], m["source"]))
-            conn.commit()
-            cursor.execute("SELECT metric_key, metric_name, metric_value, unit, period_label, source FROM sovereign_macro_rates;")
-            rows = cursor.fetchall()
 
         result_dict = {}
         for r in rows:
@@ -953,65 +1046,62 @@ def get_macro_monetary_corridor(auto_seed: bool = True) -> Dict[str, Any]:
         return result_dict
     except Exception as e:
         logger.error(f"Error fetching macro rates: {e}")
-        if not auto_seed:
-            return {}
-        return {
-            m["metric_key"]: {
-                "key": m["metric_key"],
-                "name": m.get("metric_name", m.get("indicator_name", "")),
-                "indicator_name": m.get("indicator_name", m.get("metric_name", "")),
-                "value": m["metric_value"],
-                "unit": m["unit"],
-                "period": "Fallback Assumption (DB Unavailable)",
-                "period_label": "Fallback Assumption (DB Unavailable)",
-                "source": "ASSUMED_FALLBACK (DB_UNAVAILABLE)",
-                "is_fallback": True,
-            }
-            for m in DEFAULT_MACRO_RATES
-        }
+        return {}
     finally:
         cursor.close()
         conn.close()
 
 
-def fetch_live_rbi_mospi_macro_corridor() -> Dict[str, Any]:
-    """Probes official RBI / MOSPI macro endpoints via certifi TLS verification.
-    Fails closed without fabricating rates when upstream feeds are offline or unchanged.
-    """
-    import os
+def parse_rbi_current_rates(page: str) -> Dict[str, float]:
+    """Parses the RBI homepage 'Current Rates' block. Returns {} unless repo, SDF and MSF are all present,
+    each within range, and correctly ordered (SDF < repo < MSF); a partial or inverted corridor is never used."""
+    import html as _html
     import re
+
+    text = re.sub(r"<script.*?</script>|<style.*?</style>", " ", page or "", flags=re.S | re.I)
+    text = re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", text)))
+    found: Dict[str, float] = {}
+    for key, label in (("repo_rate", r"Policy Repo Rate"), ("sdf_rate", r"Standing Deposit Facility Rate"),
+                       ("msf_rate", r"Marginal Standing Facility Rate")):
+        m = re.search(label + r"\s*:\s*(\d{1,2}\.\d{1,4})\s*%", text)
+        if not m:
+            return {}
+        v = float(m.group(1))
+        if not 2.0 <= v <= 12.0:
+            return {}
+        found[key] = round(v, 2)
+    if not (found["sdf_rate"] < found["repo_rate"] < found["msf_rate"]):
+        return {}
+    return found
+
+
+def fetch_live_rbi_mospi_macro_corridor() -> Dict[str, Any]:
+    """Reads the RBI policy corridor (repo, SDF, MSF) from the RBI homepage 'Current Rates' block.
+    Fails closed: any fetch or parse doubt returns no rates. CPI is not fetched here (MOSPI feed is a later phase)."""
+    import os
     import certifi
     import requests
 
     if os.environ.get("TESTING") == "1":
         return {"status": "SKIPPED_TEST_MODE", "is_live": False, "rates": {}}
 
-    headers = {
-        "User-Agent": "Mozilla/5.0 (compatible; MoatnomicsMacroVerifier/1.0)",
-        "Accept": "text/html,application/json,*/*",
-    }
+    headers = {"User-Agent": "MoatnomicsMacroVerifier/1.0", "Accept": "text/html,*/*"}
     parsed_rates: Dict[str, Dict[str, Any]] = {}
     try:
-        resp = requests.get("https://www.rbi.org.in", headers=headers, timeout=3, verify=certifi.where())
+        resp = requests.get("https://www.rbi.org.in", headers=headers, timeout=5, verify=certifi.where())
         if resp.status_code == 200 and resp.text:
-            repo_match = re.search(r"Policy\s+Repo\s+Rate[^0-9]{1,80}([3-9]\.\d{1,2})\s*%", resp.text, re.IGNORECASE)
-            if repo_match:
-                repo_val = round(float(repo_match.group(1)), 2)
-                if 3.0 <= repo_val <= 10.0:
-                    parsed_rates["repo_rate"] = {
-                        "metric_value": repo_val,
-                        "source": "RBI Monetary Policy Committee (Live Verified)",
-                    }
-            sdf_match = re.search(r"Standing\s+Deposit\s+Facility[^0-9]{1,80}([3-9]\.\d{1,2})\s*%", resp.text, re.IGNORECASE)
-            if sdf_match:
-                sdf_val = round(float(sdf_match.group(1)), 2)
-                if 2.5 <= sdf_val <= 10.0:
-                    parsed_rates["sdf_rate"] = {
-                        "metric_value": sdf_val,
-                        "source": "Reserve Bank of India (Live Verified)",
-                    }
+            found = parse_rbi_current_rates(resp.text)
+            observed = datetime.now(IST).strftime("%d %b %Y")
+            labels = {"repo_rate": "RBI Monetary Policy Committee (Live Verified)",
+                      "sdf_rate": "Reserve Bank of India (Live Verified)",
+                      "msf_rate": "Reserve Bank of India (Live Verified)"}
+            for key, val in found.items():
+                parsed_rates[key] = {"metric_value": val, "source": labels[key],
+                                     "period_label": f"RBI website Current Rates, read {observed}"}
+        else:
+            logger.warning("RBI homepage returned HTTP %s; corridor not refreshed.", resp.status_code)
     except Exception as exc:
-        logger.warning("Live RBI macro corridor probe notice: %s. Retaining verified statutory baseline.", exc)
+        logger.warning("Live RBI macro corridor probe notice: %s. Existing rows are kept as they are.", exc)
 
     return {
         "status": "LIVE_VERIFIED" if parsed_rates else "STATUTORY_BASELINE",
@@ -1090,6 +1180,14 @@ def get_live_macro_anchors() -> Dict[str, Any]:
             and bool(str(raw_date or "").strip())
             and not bool(pt.get("is_fallback"))
         )
+        if verified:
+            try:
+                age_days = (datetime.now(IST).date() - datetime.strptime(str(raw_date).strip()[:10], "%Y-%m-%d").date()).days
+            except ValueError:
+                age_days = None
+            if age_days is None or age_days > ANCHOR_MAX_AGE_DAYS:
+                logger.warning("Sovereign anchor %s is stale (observed %s); treated as unverified baseline.", pt.get("tenor_label"), raw_date)
+                verified = False
         num_val = round(float(raw_val), 2) if raw_val is not None else round(float(default_val), 2)
         if verified:
             return {

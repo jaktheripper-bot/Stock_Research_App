@@ -16,6 +16,7 @@ import re
 import json
 import unittest
 import urllib.parse
+from unittest.mock import patch
 from pathlib import Path
 from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
@@ -191,6 +192,7 @@ class TestInteractiveUiAndDomContracts(unittest.TestCase):
             f"inspectMsme() references DOM IDs not present in /msme HTML: {missing_ids}"
         )
 
+    @patch.dict(os.environ, {"PURCHASES_ENABLED": "1"})  # archived billing parts stay tested (core/billing/switch.py)
     def test_global_auth_and_checkout_modal_dom_bindings(self):
         """
         Verify that auth and checkout modal scripts in main.js bind to elements

@@ -51,7 +51,6 @@ from web.common import (
     _generate_user_session_token,
     _validate_user_session_token,
     _get_current_web_user,
-    _extract_jwt_claims,
     _is_admin_authenticated,
     ADMIN_COOKIE_NAME,
     USER_SESSION_COOKIE,
@@ -347,12 +346,6 @@ async def public_auth_callback(
 
     elif access_token:
         verified_email, user_name = verify_supabase_access_token(access_token)
-        if not verified_email and os.environ.get("TESTING") == "1":
-            claims = _extract_jwt_claims(access_token)
-            user_meta = claims.get("user_metadata") or {}
-            if claims.get("email") or user_meta.get("email"):
-                verified_email = claims.get("email") or user_meta.get("email")
-                user_name = user_meta.get("full_name") or user_meta.get("name") or claims.get("name")
 
     if not verified_email:
         if access_token or code:
@@ -511,6 +504,15 @@ def _resolve_authenticated_billing_user(
     raise HTTPException(status_code=401, detail="Authentication required to create billing orders.")
 
 
+_PURCHASES_OFF_DETAIL = "Purchases are not available. Ask for more research credits from the contact page."
+
+
+def _refuse_when_purchases_off() -> None:
+    """Archived checkout: refuse new orders while the purchases switch is off (core.config.purchases_enabled)."""
+    if not purchases_enabled():
+        raise HTTPException(status_code=410, detail=_PURCHASES_OFF_DETAIL)
+
+
 @router.post("/api/create-order")
 async def api_create_order(payload: OrderRequest, request: Request):
     """
@@ -519,14 +521,11 @@ async def api_create_order(payload: OrderRequest, request: Request):
     """
     if not _validate_request_origin(request):
         raise HTTPException(status_code=403, detail="Cross-origin request rejected.")
+    _refuse_when_purchases_off()
 
     eff_user_id, eff_email = await asyncio.to_thread(
         _resolve_authenticated_billing_user, request, payload.user_id, payload.email
     )
-
-    if not purchases_enabled():
-        # Beta pause: origin and session checks above still apply; this stops any Razorpay order (and charge).
-        raise HTTPException(status_code=503, detail="Purchases are paused during the beta.")
 
     try:
         order = await asyncio.to_thread(
@@ -868,6 +867,7 @@ async def api_get_currencies(request: Request):
     Returns supported display currencies, reference exchange rates, and buffer info.
     Includes detected currency based on request origin headers or cookies.
     """
+    _refuse_when_purchases_off()
     detected_currency = resolve_currency_for_request(request)
     return json_response_with_cache({
         "success": True,

@@ -192,6 +192,8 @@ class TestPhase5PostgresAndSqliteParity(unittest.TestCase):
     def test_sovereign_macro_rates_seeds_cleanly_under_sqlite_and_postgres_rules(self):
         """Action 4.1 verification: Seeding sovereign_macro_rates preserves 54-char string and satisfies VARCHAR(120)."""
         # 1. Inspect live macro rates seeding via get_macro_monetary_corridor
+        from core.db.sovereign import refresh_daily_sovereign_benchmarks
+        refresh_daily_sovereign_benchmarks()  # reads no longer seed; write the unverified seeds explicitly
         corridor = get_macro_monetary_corridor()
         self.assertIsInstance(corridor, dict)
         self.assertIn("repo_rate", corridor)

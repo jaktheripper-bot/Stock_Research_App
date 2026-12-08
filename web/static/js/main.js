@@ -268,7 +268,9 @@ window.openGenerateModal = function() {
     balanceText.innerText = `${bal} Credits Available`;
     if (bal < 1) {
       balanceText.style.color = '#ef4444';
-      balanceText.innerText = `${bal} Credits (Top-up required)`;
+      balanceText.innerText = document.body.dataset.purchases === 'on'
+        ? `${bal} Credits (Top-up required)`
+        : `${bal} Credits (request more from the contact page)`;
     } else {
       balanceText.style.color = 'var(--accent-emerald)';
     }

@@ -34,8 +34,10 @@ logger = logging.getLogger("equity_research.web.common")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 templates.env.globals["MANDATORY_SEBI_DISCLAIMER"] = MANDATORY_SEBI_DISCLAIMER
+from core.billing.switch import CREDITS_REQUEST_URL  # noqa: E402
 # Called per render (not cached) so flipping PURCHASES_ENABLED needs no code change.
 templates.env.globals["purchases_enabled"] = purchases_enabled
+templates.env.globals["CREDITS_REQUEST_URL"] = CREDITS_REQUEST_URL
 templates.env.filters["asset_url"] = infer_canonical_asset_path
 
 # Cookie Identifiers
@@ -422,6 +424,9 @@ def _is_user_subscribed(user: Optional[Dict[str, Any]]) -> bool:
 
 def _can_access_today_discovery(request: Request, user: Optional[Dict[str, Any]]) -> bool:
     """Returns True if the request has entitlement to view today's post-close Stock Discovery edition."""
+    if not purchases_enabled():
+        # No Pro plan can be bought while purchases are off, so today's edition is open to everyone.
+        return True
     if os.environ.get("TESTING") == "1":
         if request.headers.get("x-admin-key") or request.query_params.get("test_access") == "1":
             return True
@@ -443,18 +448,6 @@ def _get_override_fn(mod_name: str, attr_name: str, fallback):
         if val is not None and val is not fallback:
             return val
     return fallback
-
-
-def _extract_jwt_claims(token_str: str) -> dict:
-    """Safely decodes Supabase JWT claims without requiring remote network roundtrips."""
-    try:
-        parts = str(token_str).strip().split(".")
-        if len(parts) >= 2:
-            payload_b64 = parts[1] + "=" * ((4 - len(parts[1]) % 4) % 4)
-            return json.loads(base64.urlsafe_b64decode(payload_b64.encode("utf-8")).decode("utf-8"))
-    except Exception as e:
-        logger.debug(f"JWT claim extraction notice: {e}")
-    return {}
 
 
 def _deep_dive_unlocked_for_request(request: Request, ticker: str) -> bool:
@@ -540,7 +533,7 @@ def redact_equity_intel_json(intel: Optional[Dict[str, Any]], is_unlocked: bool 
     import copy
     redacted = copy.deepcopy(intel)
     clean_sym = str(redacted.get("ticker") or "").strip().upper()
-    unlock_url = f"/api/dossier/unlock/{clean_sym}" if clean_sym else "/pricing"
+    unlock_url = f"/api/dossier/unlock/{clean_sym}" if clean_sym else ("/pricing" if purchases_enabled() else CREDITS_REQUEST_URL)
 
     # Redact Pillar 3: Forensic Intelligence Ledger
     if "forensic_intelligence" in redacted and redacted["forensic_intelligence"]:

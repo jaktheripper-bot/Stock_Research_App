@@ -26,6 +26,8 @@ class TestPhase4PostgresBootErrors(unittest.TestCase):
         self.assertIn("metric_name VARCHAR(120) NOT NULL", conn_code)
 
         # 2. Verify get_macro_monetary_corridor execution
+        from core.db.sovereign import refresh_daily_sovereign_benchmarks
+        refresh_daily_sovereign_benchmarks()  # reads no longer seed; write the unverified seeds explicitly
         corridor = get_macro_monetary_corridor()
         self.assertIsInstance(corridor, dict)
         self.assertIn("repo_rate", corridor)

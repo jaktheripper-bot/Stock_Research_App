@@ -1101,6 +1101,8 @@ async function executeDeepDiveAudit(schemeCode, creditCost, allowDeepDive = true
     if (!res.ok || !data.success) {
       if (res.status === 401 && typeof openAuthModal === "function") {
         openAuthModal();
+      } else if (res.status === 402 && document.body.dataset.purchases !== "on") {
+        window.location.href = "/contact?category=credits";
       } else if (res.status === 402 && typeof openCheckoutModal === "function") {
         openCheckoutModal();
       }

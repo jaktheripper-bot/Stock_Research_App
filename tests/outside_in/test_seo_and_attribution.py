@@ -6,6 +6,7 @@ Unifies:
 2. Share Button, Clean-URL capturing & self-referencing canonical tags
 3. vestnomics.app canonical domain whitelisting, origin checks, sitemap & robots.txt
 """
+from unittest.mock import patch
 import html as html_mod
 import os
 import re
@@ -107,6 +108,7 @@ class TestCanonicalAndShareButton(unittest.TestCase):
         m = re.search(r'<link rel="canonical" href="([^"]+)"', html)
         return m.group(1) if m else None
 
+    @patch.dict(os.environ, {"PURCHASES_ENABLED": "1"})  # archived billing parts stay tested (core/billing/switch.py)
     def test_home_has_canonical_without_tracking_params(self):
         resp = self.client.get("/pricing?utm_source=share&utm_medium=referral&utm_campaign=dossier")
         canon = self._canonical(resp.text)
@@ -123,6 +125,7 @@ class TestCanonicalAndShareButton(unittest.TestCase):
         self.assertNotIn("utm_", canon)
         self.assertIn("shareCurrentPage('compare')", resp.text)
 
+    @patch.dict(os.environ, {"PURCHASES_ENABLED": "1"})  # archived billing parts stay tested (core/billing/switch.py)
     def test_trailing_slash_is_normalised(self):
         resp = self.client.get("/pricing/", follow_redirects=True)
         canon = self._canonical(resp.text)

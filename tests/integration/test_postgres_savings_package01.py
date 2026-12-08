@@ -97,6 +97,8 @@ class TestPostgresSavingsPackage01(unittest.TestCase):
                 ],
                 check=True,
                 capture_output=True,
+                # macOS postmaster refuses to start without a valid LC_ALL.
+                env={**os.environ, "LC_ALL": "C", "LANG": "C"},
             )
             subprocess.run(
                 [
