@@ -130,6 +130,43 @@ def scan_silent_exception_swallowing() -> List[Dict[str, Any]]:
 # 2. DUAL-ENGINE DATABASE PARITY INVARIANTS
 # =========================================================================
 
+_CREATE_TABLE_RE = re.compile(r"CREATE TABLE(?: IF NOT EXISTS)?\s+([a-zA-Z0-9_]+)\s*\((.*?)\)\s*;", re.IGNORECASE | re.DOTALL)
+_ADD_COLUMN_RE = re.compile(r"ALTER TABLE\s+([a-zA-Z0-9_]+)\s+ADD COLUMN(?: IF NOT EXISTS)?\s+([a-zA-Z0-9_]+)\s+([a-zA-Z]+)", re.IGNORECASE)
+_INTEGER_TYPES = {"INTEGER", "INT", "SMALLINT", "BIGINT"}
+
+
+def _declared_column_types(sources: List[str]) -> Dict[Tuple[str, str], set]:
+    """Every (table, column) -> set of declared SQL types found in CREATE TABLE / ADD COLUMN text."""
+    types: Dict[Tuple[str, str], set] = defaultdict(set)
+    for text in sources:
+        for m in _CREATE_TABLE_RE.finditer(text):
+            table = m.group(1).lower()
+            for line in m.group(2).split(","):
+                parts = line.strip().split()
+                if len(parts) >= 2 and re.fullmatch(r"[a-zA-Z0-9_]+", parts[0]):
+                    types[(table, parts[0].lower())].add(parts[1].upper())
+        for m in _ADD_COLUMN_RE.finditer(text):
+            types[(m.group(1).lower(), m.group(2).lower())].add(m.group(3).upper())
+    return types
+
+
+def _alias_table(query_window: str, alias: str) -> Optional[str]:
+    """The table a SQL alias refers to (`FROM savings_instruments p` -> savings_instruments)."""
+    m = re.search(rf"(?:FROM|JOIN)\s+([a-zA-Z0-9_]+)\s+(?:AS\s+)?{re.escape(alias)}\b", query_window, re.IGNORECASE)
+    return m.group(1).lower() if m else None
+
+
+def _is_integer_column(types: Dict[Tuple[str, str], set], table: Optional[str], column: str) -> bool:
+    """True only when the table is known and every declaration of the column is an integer type.
+
+    `= 1` on an INTEGER column is valid on both SQLite and PostgreSQL; unknown tables stay flagged.
+    """
+    if not table:
+        return False
+    declared = types.get((table, column.lower()))
+    return bool(declared) and declared <= _INTEGER_TYPES
+
+
 def scan_sql_dialect_parity() -> List[Dict[str, Any]]:
     """INV_SQL_DIALECT_COMPAT: Detects SQLite-only boolean comparisons or unescaped % with parameters."""
     findings = []
@@ -138,6 +175,14 @@ def scan_sql_dialect_parity() -> List[Dict[str, Any]]:
 
     # Pattern for boolean column compared with = 1 or = 0 in SQL without dialect branch
     bool_eq_num_re = re.compile(r"""(?:WHERE|AND|OR)\s+([a-zA-Z0-9_]+\.(?:is_[a-zA-Z0-9_]+|has_[a-zA-Z0-9_]+))\s*=\s*[01]\b""", re.IGNORECASE)
+
+    sources = []
+    for fpath in py_files:
+        try:
+            sources.append(fpath.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError) as e:
+            logger.warning("SQL dialect scan could not read %s: %s", fpath, e)
+    column_types = _declared_column_types(sources)
 
     for fpath in py_files:
         if "test" in str(fpath).lower():
@@ -151,6 +196,10 @@ def scan_sql_dialect_parity() -> List[Dict[str, Any]]:
                 line_no = content[:m.start()].count("\n") + 1
                 lines = content.splitlines()
                 window = "\n".join(lines[max(0, line_no - 15):min(len(lines), line_no + 15)])
+                alias, column = col_name.split(".", 1)
+                query_window = "\n".join(lines[max(0, line_no - 40):line_no])
+                if _is_integer_column(column_types, _alias_table(query_window, alias), column):
+                    continue  # INTEGER column: '= 1' is valid on both engines
                 if "is_postgres_connection" not in window and "supabase_url" not in window and "IS TRUE" not in window:
                     rel_path = str(fpath.relative_to(PROJECT_ROOT))
                     h = compute_finding_hash("DATABASE_PARITY", "INV_SQL_DIALECT_COMPAT", f"{rel_path}:{col_name}")

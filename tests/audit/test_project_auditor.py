@@ -245,9 +245,44 @@ class TestProjectAuditor(unittest.TestCase):
                 "full_markdown_report": "# Test",
                 "audit_engine": "test"
             })
-        res = prune_old_project_audit_logs(keep_last=5, max_age_days=30)
+        import tempfile, time
+        with tempfile.TemporaryDirectory() as tmp:  # never prune the real audits/ folder from a test
+            old_file = Path(tmp) / "project_audit_19990101_000000.md"
+            new_file = Path(tmp) / "project_audit_29990101_000000.md"
+            old_file.write_text("old", encoding="utf-8")
+            new_file.write_text("new", encoding="utf-8")
+            stale = time.time() - 60 * 86400
+            os.utime(old_file, (stale, stale))
+            res = prune_old_project_audit_logs(keep_last=5, max_age_days=30, audits_dir=Path(tmp))
+            self.assertFalse(old_file.exists())
+            self.assertTrue(new_file.exists())
         self.assertIsInstance(res, dict)
         self.assertIn("deleted_db_rows", res)
+        self.assertEqual(res["deleted_files"], 1)
+
+    def test_prune_keeps_reports_saved_in_git(self):
+        """Old reports committed to git are never deleted by pruning; old untracked ones are."""
+        import shutil, subprocess, tempfile, time
+        from core.db.audit_logs import prune_old_project_audit_logs
+        if not shutil.which("git"):
+            self.skipTest("git not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            kept = folder / "project_audit_20000101_000000.md"
+            gone = folder / "project_audit_20000102_000000.md"
+            kept.write_text("tracked", encoding="utf-8")
+            git = ["git", "-c", "user.name=Rahul Sharma", "-c", "user.email=rahul@example.invalid", "-c", "commit.gpgsign=false"]
+            subprocess.run(git + ["init", "-q"], cwd=folder, check=True)
+            subprocess.run(git + ["add", kept.name], cwd=folder, check=True)
+            subprocess.run(git + ["commit", "-q", "-m", "seed"], cwd=folder, check=True)
+            gone.write_text("untracked", encoding="utf-8")
+            stale = time.time() - 60 * 86400
+            for f in (kept, gone):
+                os.utime(f, (stale, stale))
+            res = prune_old_project_audit_logs(keep_last=90, max_age_days=30, audits_dir=folder)
+            self.assertTrue(kept.exists())
+            self.assertFalse(gone.exists())
+            self.assertEqual(res["deleted_files"], 1)
 
     def test_sync_audit_incident_ticket_lifecycle(self):
         """Verifies automatic creation on degradation and auto-resolution on recovery."""
