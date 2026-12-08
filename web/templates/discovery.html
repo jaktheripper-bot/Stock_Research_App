@@ -26,7 +26,9 @@
             <span>•</span>
             <span>QUALITY SCREEN</span>
             <span>•</span>
-            {% if can_access_today %}
+            {% if not purchases_enabled() %}
+            <span>FREE TO READ</span>
+            {% elif can_access_today %}
             <span>PRO SUBSCRIBER ACCESS</span>
             {% else %}
             <span>PRO EXCLUSIVE PREVIEW</span>

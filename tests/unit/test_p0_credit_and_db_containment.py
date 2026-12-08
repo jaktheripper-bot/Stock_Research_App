@@ -619,6 +619,7 @@ class TestP0CreditAndDbContainment(unittest.TestCase):
             self.assertEqual(cb_inv, wh_inv)
             self.assertIn("idempotent replay", cb_msg)
 
+    @patch.dict(os.environ, {"PURCHASES_ENABLED": "1"})  # archived billing parts stay tested (core/billing/switch.py)
     def test_razorpay_dropped_callback_duplicate_webhook_race_and_mismatch(self):
         """Test dropped browser callback recovered by webhook, duplicate webhook, callback racing webhook, and mismatched details."""
         start_bal = get_user_credits_balance("usr_alice")

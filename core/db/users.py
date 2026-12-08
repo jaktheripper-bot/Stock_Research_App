@@ -363,10 +363,12 @@ def deduct_user_credits(
             cursor.execute(f"SELECT credits_balance FROM user_accounts WHERE id = {p};", (clean_id,))
             latest_row = cursor.fetchone()
             latest_balance = float(latest_row[0] or 0.0) if latest_row else 0.0
+            from core.billing.switch import purchases_enabled  # local: core.billing imports core.db
             return CreditDeductionResult(
                 False,
                 latest_balance,
-                f"Insufficient research credits ({latest_balance:.1f} available, {cost:.2f} required). Please top up via UPI/Card.",
+                f"Insufficient research credits ({latest_balance:.1f} available, {cost:.2f} required). "
+                + ("Please top up via UPI/Card." if purchases_enabled() else "Ask for more credits from the contact page."),
                 error="INSUFFICIENT_CREDITS"
             )
 

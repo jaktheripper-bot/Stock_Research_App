@@ -907,7 +907,7 @@
   });
 </script>
 
-<!-- Section 8: Subscription Section (Honest Comparison Strip + Research Credits & Subscriptions) -->
+<!-- Section 8: Free vs Credit Comparison Strip (+ archived pricing grid) -->
 <section class="pricing-section" style="padding: 64px 0;">
   <div class="container">
     <!-- Honest 2-Column Comparison Strip -->
@@ -967,7 +967,7 @@
               </li>
               <li>
                 <svg class="glyph"><use href="#glyph-coin"></use></svg>
-                <span><strong>Atomic Refund Guarantee:</strong> If synthesis fails or data is missing, credit is instantly restored.</span>
+                <span><strong>Credit Returned on Failure:</strong> If a report can't be completed or data is missing, your credit goes straight back.</span>
               </li>
             </ul>
           </div>
@@ -975,6 +975,8 @@
       </div>
     </div>
 
+    {% if purchases_enabled() %}
+    <!-- Archived while purchases are off (core/billing/switch.py) -->
     <!-- Pricing Grid Header -->
     <div class="section-head">
       <div class="section-tag">Transparent Monetization</div>
@@ -1071,6 +1073,7 @@
         </button>
       </div>
     </div>
+    {% endif %}
   </div>
 </section>
 {% endblock %}

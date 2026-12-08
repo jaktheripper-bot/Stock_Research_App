@@ -107,6 +107,7 @@ Detailed forensic analysis with exact page grounding to bseindia.com filings.
         self.assertIn("fullscreen=(self)", perm_policy)
         self.assertIn("focus-without-user-activation=()", perm_policy)
 
+    @patch.dict(os.environ, {"PURCHASES_ENABLED": "1"})  # archived billing parts stay tested (core/billing/switch.py)
     def test_pricing_page(self):
         res = self.client.get("/pricing")
         self.assertEqual(res.status_code, 200)
@@ -348,6 +349,7 @@ Detailed forensic analysis with exact page grounding to bseindia.com filings.
                 res = self.client.get(f"/{slug}")
                 self.assertEqual(res.status_code, 200, f"Policy route /{slug} failed")
 
+    @patch.dict(os.environ, {"PURCHASES_ENABLED": "1"})  # archived billing parts stay tested (core/billing/switch.py)
     def test_primary_public_routes_parameterized(self):
         """Verifies primary public SSR view routes respond 200 with required keyword integrity."""
         primary_routes = [
@@ -2272,6 +2274,7 @@ from core.billing.currency import (
 )
 
 
+@patch.dict(os.environ, {"PURCHASES_ENABLED": "1"})  # archived billing parts stay tested (core/billing/switch.py)
 class TestMultiCurrencyPricing(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -2709,6 +2712,7 @@ class TestInteractiveUiContracts(unittest.TestCase):
                 f"{route} renders #copilotModalBackdrop / openCopilot() but omits /static/js/copilot.js"
             )
 
+    @patch.dict(os.environ, {"PURCHASES_ENABLED": "1"})  # archived billing parts stay tested (core/billing/switch.py)
     def test_all_page_modals_adhere_to_backdrop_dialog_and_dismiss_contract(self):
         """Verifies standardized .modal-backdrop and .modal-dialog classes across interactive modals."""
         self.client.cookies.set(self.admin_cookie_name, self.admin_token)

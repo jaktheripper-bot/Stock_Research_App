@@ -77,9 +77,11 @@
               <strong>{{ ticker }}</strong> could not be matched to a listed BSE or NSE security. Please select one of the suggested scrips below or search the directory.
           </p>
       {% endif %}
+      {% if purchases_enabled() %}
       <a href="/pricing" class="btn btn-secondary" style="text-align: center; width: 100%; margin-top: 10px; text-decoration: none;">
         View Plans & Pricing →
       </a>
+      {% endif %}
     </div>
   </div>
 

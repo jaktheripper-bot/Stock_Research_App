@@ -5,6 +5,7 @@ Outside-In Verification Suite for Batched Workstreams 4 & 5:
 - Workstream 4: Commercial Trust, Pricing Transparency & Pre-Flight Credit Assurance
 - Workstream 5: Homepage Information Architecture, Trust Promises & Flagship Sample Dossier
 """
+from unittest.mock import patch
 import os
 os.environ["TESTING"] = "1"
 os.environ.setdefault("ADMIN_PASSWORD", "test_admin_pwd_default")
@@ -116,6 +117,7 @@ Zero long-term debt and high FCF conversion.
         self.assertIn("See cash flow, debt burden, and valuation floor", equities_card.text)
         self.assertIn("Models: Reverse-DCF • DuPont • ASRI", equities_card.text)
 
+    @patch.dict(os.environ, {"PURCHASES_ENABLED": "1"})  # archived billing parts stay tested (core/billing/switch.py)
     def test_pricing_page_comparison_and_personas(self):
         """WS4: Assert pricing comparison strip and persona-guided callouts."""
         res = self.client.get("/pricing")
@@ -148,6 +150,7 @@ Zero long-term debt and high FCF conversion.
         self.assertIn("Always Free (0 Credits)", strip.text)
         self.assertIn("Uses 1 Research Credit", strip.text)
 
+    @patch.dict(os.environ, {"PURCHASES_ENABLED": "1"})  # archived billing parts stay tested (core/billing/switch.py)
     def test_preflight_credit_modal_contract(self):
         """WS4: Assert preflight credit modal structure and client DOM contracts."""
         res = self.client.get("/")
@@ -163,7 +166,7 @@ Zero long-term debt and high FCF conversion.
         self.assertIsNotNone(modal.find(id="preflightRemainingBalance"))
         self.assertIsNotNone(modal.find(id="preflightConfirmBtn"))
         self.assertIsNotNone(modal.find(id="preflightErrorBox"))
-        self.assertIn("Atomic Refund Guarantee", modal.text)
+        self.assertIn("Credit Returned on Failure", modal.text)
 
     def test_zero_hallucination_and_entity_hygiene(self):
         """Ensure no unregistered company labels, contact emails/phones, or personal names exist."""

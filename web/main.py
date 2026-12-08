@@ -136,7 +136,8 @@ from bse_master import (
     is_synthetic_test_symbol,
 )
 from core.formatters import format_inr
-from web.legal_content import POLICIES
+from web.legal_content import POLICIES, get_policy  # noqa: F401
+from core.billing.switch import purchases_enabled
 from core.db.debt import (
     get_active_debt_securities,
     get_debt_security_by_isin,
@@ -791,6 +792,8 @@ def api_get_mobile_brief(request: Request, asset_type: str, asset_id: str):
 @app.get("/pricing", response_class=HTMLResponse)
 def pricing_page(request: Request):
     """Public pricing and checkout page displaying single-pass, credit packs, and Pro memberships."""
+    if not purchases_enabled():  # archived while purchases are off (core/billing/switch.py)
+        return RedirectResponse(url="/", status_code=302)
     detected_currency = resolve_currency_for_request(request)
     return templates.TemplateResponse(
         request=request,
@@ -2559,7 +2562,7 @@ async def terms_page(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="policy.html",
-        context={"policy": POLICIES["terms"], "active_page": "terms"}
+        context={"policy": get_policy("terms"), "active_page": "terms"}
     )
 
 
@@ -2569,17 +2572,19 @@ async def privacy_page(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="policy.html",
-        context={"policy": POLICIES["privacy"], "active_page": "privacy"}
+        context={"policy": get_policy("privacy"), "active_page": "privacy"}
     )
 
 
 @app.get("/refund-policy", response_class=HTMLResponse)
 async def refund_policy_page(request: Request):
     """Cancellation and Refund Policy page."""
+    if not purchases_enabled():  # archived while purchases are off
+        return RedirectResponse(url="/terms", status_code=302)
     return templates.TemplateResponse(
         request=request,
         name="policy.html",
-        context={"policy": POLICIES["refund-policy"], "active_page": "refund"}
+        context={"policy": get_policy("refund-policy"), "active_page": "refund"}
     )
 
 
@@ -2646,13 +2651,21 @@ def _verify_contact_form_token(
         return False, "parse_error"
 
 
+# Categories a link may preselect on /contact (e.g. the out-of-credits prompt uses ?category=credits).
+_CONTACT_PRESET_CATEGORIES = {"credits", "synthesis", "bug", "grievance", "general", "billing"}
+
+
 @app.get("/contact", response_class=HTMLResponse)
 async def contact_page(
     request: Request,
     ticket_id: Optional[str] = Query(None),
     email: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
 ):
     """Interactive Support Desk, Complaints, and Two-Way Ticket Status Lookup page."""
+    preset_cat = str(category or "").strip().lower()
+    if preset_cat not in _CONTACT_PRESET_CATEGORIES:
+        preset_cat = ""
     init_db()
     contact_user = _resolve_authenticated_contact_user(request)
     tracked_ticket = None
@@ -2685,6 +2698,8 @@ async def contact_page(
             "lookup_error": lookup_error,
             "lookup_ticket_id": (ticket_id or "").strip().upper(),
             "lookup_email": (email or (contact_user["email"] if contact_user else "")).strip().lower(),
+            "form_cat": preset_cat,
+            "form_subj": "Request for more research credits" if preset_cat == "credits" else "",
         }
     )
 
@@ -3124,10 +3139,12 @@ async def user_reply_to_support_ticket(
 @app.get("/shipping-policy", response_class=HTMLResponse)
 async def shipping_policy_page(request: Request):
     """Shipping & Instant Digital Delivery Policy page."""
+    if not purchases_enabled():  # archived while purchases are off
+        return RedirectResponse(url="/terms", status_code=302)
     return templates.TemplateResponse(
         request=request,
         name="policy.html",
-        context={"policy": POLICIES["shipping-policy"], "active_page": "shipping"}
+        context={"policy": get_policy("shipping-policy"), "active_page": "shipping"}
     )
 
 
@@ -3137,7 +3154,7 @@ async def disclaimer_page(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="policy.html",
-        context={"policy": POLICIES["disclaimer"], "active_page": "disclaimer"}
+        context={"policy": get_policy("disclaimer"), "active_page": "disclaimer"}
     )
 
 
@@ -3217,14 +3234,17 @@ async def sitemap_xml():
         f'  <url><loc>{base_url}/reits</loc><lastmod>{now_iso}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>',
         f'  <url><loc>{base_url}/safety-radar</loc><lastmod>{now_iso}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>',
         f'  <url><loc>{base_url}/msme</loc><lastmod>{now_iso}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>',
-        f'  <url><loc>{base_url}/pricing</loc><lastmod>{now_iso}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>',
         f'  <url><loc>{base_url}/terms</loc><lastmod>{now_iso}</lastmod><priority>0.5</priority></url>',
         f'  <url><loc>{base_url}/privacy</loc><lastmod>{now_iso}</lastmod><priority>0.5</priority></url>',
-        f'  <url><loc>{base_url}/refund-policy</loc><lastmod>{now_iso}</lastmod><priority>0.5</priority></url>',
         f'  <url><loc>{base_url}/contact</loc><lastmod>{now_iso}</lastmod><priority>0.5</priority></url>',
-        f'  <url><loc>{base_url}/shipping-policy</loc><lastmod>{now_iso}</lastmod><priority>0.5</priority></url>',
         f'  <url><loc>{base_url}/disclaimer</loc><lastmod>{now_iso}</lastmod><priority>0.5</priority></url>',
     ]
+    if purchases_enabled():  # archived pages return to the sitemap with the purchases switch
+        xml_lines.extend([
+            f'  <url><loc>{base_url}/pricing</loc><lastmod>{now_iso}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>',
+            f'  <url><loc>{base_url}/refund-policy</loc><lastmod>{now_iso}</lastmod><priority>0.5</priority></url>',
+            f'  <url><loc>{base_url}/shipping-policy</loc><lastmod>{now_iso}</lastmod><priority>0.5</priority></url>',
+        ])
 
     for a in archives:
         t = a.get("ticker")

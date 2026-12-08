@@ -503,6 +503,16 @@ def _resolve_authenticated_billing_user(
     raise HTTPException(status_code=401, detail="Authentication required to create billing orders.")
 
 
+_PURCHASES_OFF_DETAIL = "Purchases are not available. Ask for more research credits from the contact page."
+
+
+def _refuse_when_purchases_off() -> None:
+    """Archived checkout: refuse new orders while the purchases switch is off (core/billing/switch.py)."""
+    from core.billing.switch import purchases_enabled
+    if not purchases_enabled():
+        raise HTTPException(status_code=410, detail=_PURCHASES_OFF_DETAIL)
+
+
 @router.post("/api/create-order")
 async def api_create_order(payload: OrderRequest, request: Request):
     """
@@ -511,6 +521,7 @@ async def api_create_order(payload: OrderRequest, request: Request):
     """
     if not _validate_request_origin(request):
         raise HTTPException(status_code=403, detail="Cross-origin request rejected.")
+    _refuse_when_purchases_off()
 
     eff_user_id, eff_email = await asyncio.to_thread(
         _resolve_authenticated_billing_user, request, payload.user_id, payload.email
@@ -856,6 +867,7 @@ async def api_get_currencies(request: Request):
     Returns supported display currencies, reference exchange rates, and buffer info.
     Includes detected currency based on request origin headers or cookies.
     """
+    _refuse_when_purchases_off()
     detected_currency = resolve_currency_for_request(request)
     return json_response_with_cache({
         "success": True,

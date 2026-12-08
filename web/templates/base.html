@@ -94,13 +94,15 @@
   </script>
   {% endblock %}
 
-  <!-- Razorpay Checkout SDK -->
+  {% if purchases_enabled() %}
+  <!-- Razorpay Checkout SDK (archived while purchases are off: core/billing/switch.py) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  {% endif %}
 
   <!-- Chart.js Data Visualization SDK -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 </head>
-<body>
+<body data-purchases="{% if purchases_enabled() %}on{% else %}off{% endif %}">
 
   <!-- Vector SVG Sprite Sheet (Priority 3 Design System) -->
   <svg style="display: none;" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -530,10 +532,12 @@
             </div>
           </div>
 
-          <!-- Pricing Link -->
+          {% if purchases_enabled() %}
+          <!-- Pricing Link (archived while purchases are off) -->
           <a href="/pricing" class="nav-link {% if active_page == 'pricing' %}active{% endif %}" id="navPricingLink">
             Pricing
           </a>
+          {% endif %}
 
           <!-- Executive Admin Console Nav Link (Visible when active_page is 'admin') -->
           {% if active_page == 'admin' %}
@@ -730,6 +734,8 @@
     </div>
   </div>
 
+  {% if purchases_enabled() %}
+  <!-- Archived while purchases are off -->
   <!-- Global Checkout Modal -->
   <div id="checkoutModal" class="modal-backdrop">
     <div class="modal-dialog">
@@ -785,6 +791,7 @@
       </div>
     </div>
   </div>
+  {% endif %}
 
   <!-- Global Sign-In / Welcome Credits Modal -->
   <div id="authModal" class="modal-backdrop">
@@ -904,7 +911,7 @@
 
       <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 16px; font-size: 12px;">
         <span style="color: var(--text-muted);">Consumes 1 compute credit</span>
-        <a href="/pricing" style="color: var(--accent-cyan); text-decoration: none; font-weight: 600;">Get More Credits →</a>
+        <a href="{% if purchases_enabled() %}/pricing{% else %}{{ CREDITS_REQUEST_URL }}{% endif %}" style="color: var(--accent-cyan); text-decoration: none; font-weight: 600;">{% if purchases_enabled() %}Get More Credits →{% else %}Request More Credits →{% endif %}</a>
       </div>
     </div>
   </div>
@@ -942,13 +949,13 @@
           </div>
         </div>
 
-        <!-- Atomic Refund Guarantee Notice -->
+        <!-- Credit Returned on Failure Notice -->
         <div class="preflight-guarantee-box" style="background: rgba(14, 165, 233, 0.08); border-left: 3px solid var(--accent-cyan); border-radius: 6px; padding: 12px 14px; margin-bottom: 18px; font-size: 12.5px; color: var(--text-secondary); line-height: 1.5;">
           <strong style="color: var(--text-primary); display: flex; align-items: center; gap: 6px; margin-bottom: 4px;">
             <svg class="glyph" style="width: 14px; height: 14px; color: var(--accent-cyan);"><use href="#glyph-shield"></use></svg>
-            Atomic Refund Guarantee
+            Credit Returned on Failure
           </strong>
-          Credits are only deducted upon successful synthesis and delivery. If external exchange ingestion fails or the task aborts for any reason, your credit is immediately and automatically refunded to your balance.
+          A credit is only used when the report is delivered. If exchange data can't be fetched or the task stops for any reason, the credit goes straight back to your balance.
         </div>
 
         <!-- In-Place Error/Refund Notice (hidden by default) -->
@@ -967,9 +974,16 @@
         </div>
 
         <div id="preflightTopUpContainer" style="display: none; flex-direction: column; gap: 8px;">
+          {% if purchases_enabled() %}
           <a href="/pricing" class="btn btn-primary" style="width: 100%; padding: 12px; text-align: center; text-decoration: none; font-weight: 700;">
             Buy Research Credits →
           </a>
+          {% else %}
+          <p style="margin: 0 0 4px 0; font-size: 13px; color: var(--text-secondary); line-height: 1.5;">Credits are free while we're in this early stage. Tell us what you're researching and we'll add more to your account.</p>
+          <a href="{{ CREDITS_REQUEST_URL }}" class="btn btn-primary" id="preflightRequestCreditsBtn" style="width: 100%; padding: 12px; text-align: center; text-decoration: none; font-weight: 700;">
+            Request More Credits →
+          </a>
+          {% endif %}
           <button type="button" class="btn btn-secondary" onclick="closePreflightCreditModal()" style="width: 100%; padding: 10px;">Dismiss</button>
         </div>
       </div>
@@ -1097,7 +1111,7 @@
     </div>
   </div>
 
-  <!-- Mandatory Razorpay Compliance Footer -->
+  <!-- Site Footer -->
   <footer class="site-footer">
     <div class="container">
       <div class="footer-disclaimer-box">
@@ -1127,7 +1141,7 @@
             <li><a href="/opportunities">Opportunity Terminal</a></li>
             <li><a href="/funds">Mutual Funds Look-Through</a></li>
             <li><a href="/savings">Savings, Bank FDs &amp; PPF</a></li>
-            <li><a href="/pricing">Pricing & Credit Packs</a></li>
+            {% if purchases_enabled() %}<li><a href="/pricing">Pricing & Credit Packs</a></li>{% endif %}
             <li><a href="/admin"><svg class="glyph" style="width:12px;height:12px;vertical-align:-1px;margin-right:4px;"><use href="#icon-lock"></use></svg>Executive Admin Hub</a></li>
           </ul>
         </div>
@@ -1137,8 +1151,10 @@
           <ul class="footer-links">
             <li><a href="/terms">Terms & Conditions</a></li>
             <li><a href="/privacy">Privacy Policy</a></li>
+            {% if purchases_enabled() %}
             <li><a href="/refund-policy">Cancellation & Refund Policy</a></li>
             <li><a href="/shipping-policy">Shipping & Delivery Policy</a></li>
+            {% endif %}
             <li><a href="/disclaimer">SEBI Regulatory Disclaimer</a></li>
           </ul>
         </div>
@@ -1158,7 +1174,7 @@
         <div style="display: flex; gap: 20px;">
           <a href="/privacy">Privacy</a>
           <a href="/terms">Terms</a>
-          <a href="/refund-policy">Refunds</a>
+          {% if purchases_enabled() %}<a href="/refund-policy">Refunds</a>{% endif %}
           <a href="/contact">Support</a>
         </div>
       </div>

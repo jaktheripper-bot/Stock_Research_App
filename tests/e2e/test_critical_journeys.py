@@ -8,6 +8,7 @@ Validates production-hardened E2E journeys:
 3. Admin 2FA gate security enforcement and Admin Copilot 2-step confirmation workflow
    (interactive command chat -> explicit confirmation execution).
 """
+from unittest.mock import patch
 
 import os
 import unittest
@@ -123,6 +124,7 @@ class TestPaymentIdempotencyReplayJourneys(unittest.TestCase):
         self.user_id = f"usr_replay_sim_{uuid.uuid4().hex[:8]}"
         get_or_create_user(self.user_id, f"{self.user_id}@test.com", "Replay Test User")
 
+    @patch.dict(os.environ, {"PURCHASES_ENABLED": "1"})  # archived billing parts stay tested (core/billing/switch.py)
     def test_billing_verify_replay_attack_simulation(self):
         """Simulates replay attacks on /api/billing/verify asserting credits increment exactly once."""
         initial_balance = get_user_credits_balance(self.user_id)
