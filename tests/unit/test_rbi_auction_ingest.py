@@ -185,3 +185,26 @@ class TestPersistenceAndFlow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestNewIssueGsec(unittest.TestCase):
+    """A first-time G-Sec issue carries no coupon ("New GS <year>") and a yield-only cut-off."""
+    BODY = ("Date : Dec 11, 2026 Government Stock - Auction Results: Cut-off New GS 2036 "
+            "I. Notified Amount ₹34,000 crore II. Cut off Yield 7.21% III. Amount accepted in the auction "
+            "₹34,000 crore IV. Devolvement on Primary Dealers NIL Press Release: 2026-2027/1700 2026")
+    DAY = date(2026, 12, 15)
+
+    def test_new_issue_maps_to_exact_tenor(self):
+        pts = r.parse_gsec_cutoff(self.BODY, self.DAY)
+        self.assertEqual([(p["tenor_label"], p["cut_off_yield"], p["security_name"]) for p in pts],
+                         [("10Y_GSEC", 7.21, "New GS 2036")])
+        self.assertEqual(pts[0]["auction_date"], "2026-12-11")
+
+    def test_new_issue_degraded_fails_closed(self):
+        self.assertEqual(r.parse_gsec_cutoff(self.BODY.replace("7.21%", ""), self.DAY), [])
+        self.assertEqual(r.parse_gsec_cutoff(self.BODY.replace("7.21%", "72.1%"), self.DAY), [])
+        self.assertEqual(r.parse_gsec_cutoff(self.BODY.replace("New GS 2036", "New GS 2036 New GS 2041"), self.DAY), [])
+        # A mixed header (coupon issue beside a new one) is not guessed at.
+        self.assertEqual(r.parse_gsec_cutoff(self.BODY.replace("New GS 2036", "6.53% GS 2031 New GS 2036"), self.DAY), [])
+        self.assertEqual([p["tenor_label"] for p in r.parse_gsec_cutoff(
+            self.BODY.replace("GS 2036", "GS 2037"), self.DAY)], [])  # residual 11y: skipped

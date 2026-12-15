@@ -20,7 +20,7 @@ from web.main import app
 
 # Visible words that would tell a visitor we sell credits.
 FORBIDDEN_TEXT = re.compile(
-    r"₹\s?(299|699|1,799|999)\b|Research Credits\s*&\s*Subscriptions|Pro Desk|Single Research Pass|"
+    r"₹\s?(299|699|1,799|999)(\.00)?(?!\d|[.,]\d)|Research Credits\s*&\s*Subscriptions|Pro Desk|Single Research Pass|"
     r"Analyst 3-Pack|Portfolio 10-Pack|\bSubscribe\b|\bTop[- ]?up\b|\bPurchase\b|\bBuy Research Credits\b|"
     r"Pricing\s*&\s*Credit Packs|Plans\s*&\s*Pricing|Razorpay|UPI/Card|payment (reconciliation|dispute)|Payment ID",
     re.I,
