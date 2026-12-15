@@ -150,10 +150,19 @@ def parse_gsec_cutoff(body: str, today: Optional[date] = None) -> List[Dict[str,
         return []
     secs = re.findall(r"(\d+\.\d+)%\s+(GS|GOI SGrB|GOI FRB|FRB)\s+(\d{4})", head)
     m_cut = re.search(r"Implicit Yield at cut-off\s+(.*?)\s+III\.", tail)
-    if not secs or not m_cut:
-        return []
-    pairs = re.findall(r"(\d+\.\d+)/(\d+\.\d+)%", m_cut.group(1))
-    if len(pairs) != len(secs):
+    if secs and m_cut:
+        pairs = re.findall(r"(\d+\.\d+)/(\d+\.\d+)%", m_cut.group(1))
+    else:
+        # A first-time (new) issue has no coupon yet: RBI names it "New GS <year>" and reports a
+        # yield-based "Cut off Yield" with no price. Accept it only when the header names nothing
+        # but new GS issues and there is exactly one yield per issue.
+        new_years = re.findall(r"\bNew\s+GS\s+(\d{4})\b", head)
+        m_cut = re.search(r"Cut[- ]off Yield\s+(.*?)\s+III\.", tail)
+        if not new_years or not m_cut or re.search(r"\d+\.\d+%", head):
+            return []
+        secs = [("New", "GS", y) for y in new_years]
+        pairs = [(None, y) for y in re.findall(r"(\d+\.\d+)%", m_cut.group(1))]
+    if not secs or len(pairs) != len(secs):
         return []
     out = []
     for (coupon, kind, year), (price, ytm) in zip(secs, pairs):
@@ -164,13 +173,13 @@ def parse_gsec_cutoff(body: str, today: Optional[date] = None) -> List[Dict[str,
             continue
         residual = int(year) - d.year
         if residual not in GSEC_TENOR_YEARS:
-            logger.info("G-Sec %s%% GS %s residual %sy is not a canonical tenor; skipped.", coupon, year, residual)
+            logger.info("G-Sec %s GS %s residual %sy is not a canonical tenor; skipped.", coupon, year, residual)
             continue
         out.append({
             "tenor_label": f"{residual}Y_GSEC", "instrument_type": "G_SEC",
             "maturity_years": float(residual), "cut_off_yield": y,
             "auction_date": d.isoformat(), "source": SOURCE_TBILL,
-            "security_name": f"{coupon}% GS {year}",
+            "security_name": f"New GS {year}" if coupon == "New" else f"{coupon}% GS {year}",
             "source_ref": _cite("Government Stock - Auction Results: Cut-off",
                                 parse_press_release_number(body), d),
         })
@@ -334,7 +343,9 @@ def ingest_rbi_auctions(today: Optional[date] = None, fetch=_get, pause: float =
         cursor.execute("SELECT MAX(prid) FROM sovereign_ingest_log")
         row = cursor.fetchone()
         watermark = int(row[0]) if row and row[0] is not None else max_prid - FIRST_RUN_LOOKBACK_PRIDS
-        lo = max(watermark - 5, max_prid - MAX_PRIDS_PER_RUN)  # small overlap re-checks the newest few
+        # Re-check the newest releases that were never logged as done (withheld or unreachable), so a
+        # release that failed validation really is retried next run instead of falling behind the watermark.
+        lo = max(min(watermark - 5, max_prid - FIRST_RUN_LOOKBACK_PRIDS), max_prid - MAX_PRIDS_PER_RUN)
         seen = _scanned_prids(cursor, p, lo, max_prid)
         todo = [x for x in range(lo, max_prid + 1) if x not in seen]
         pending_sdl: List[Dict[str, Any]] = []
