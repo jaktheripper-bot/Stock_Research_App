@@ -46,15 +46,50 @@ def _list_periods(fy_id: int = 1) -> List[Dict[str, Any]]:
     return ((payload.get("data") or {}).get("periods")) or []
 
 
+AAUM_REFETCH_DELAY_SECONDS = 5
+
+
+def _payload_shape(data: Any) -> str:
+    """Short description of an AAUM payload for logs: how many blocks and scheme rows it carried."""
+    if not isinstance(data, list):
+        return f"type={type(data).__name__}"
+    scheme_rows = sum(len(b.get("schemes") or []) for b in data if isinstance(b, dict))
+    return f"{len(data)} blocks, {scheme_rows} scheme rows"
+
+
+def _is_usable_aaum(data: Any) -> bool:
+    """True when a payload yields at least one rankable Direct-Growth scheme.
+
+    AMFI can answer a period with a non-empty but unusable `data` array (for example only
+    category totals, or blocks without schemes). Accepting that payload ends the period
+    search and leaves the monthly sync with an empty universe, so it is rejected here.
+    """
+    if not isinstance(data, list) or not data:
+        return False
+    try:
+        return bool(rank_funds_by_aum(data))
+    except (AttributeError, TypeError, ValueError) as e:
+        logger.warning(f"AMFI AAUM payload could not be ranked ({_payload_shape(data)}): {e}")
+        return False
+
+
 def fetch_scheme_aaum_raw(force_refresh: bool = False) -> List[Dict[str, Any]]:
-    """Returns the most recent non-empty scheme-wise AAUM payload (cached on disk for 24h)."""
+    """Returns the most recent usable scheme-wise AAUM payload (cached on disk for 24h).
+
+    A payload is usable only if it ranks at least one Direct-Growth scheme. An unusable
+    payload is fetched once more, then the next older period is tried; it is never cached.
+    Returns [] when no period has usable data (the caller fails closed on that).
+    """
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_file = CACHE_DIR / "amfi_aaum_schemewise.json"
 
     if not force_refresh and cache_file.exists():
         if (time.time() - cache_file.stat().st_mtime) < CACHE_TTL_SECONDS:
             try:
-                return json.loads(cache_file.read_text(encoding="utf-8"))
+                cached = json.loads(cache_file.read_text(encoding="utf-8"))
+                if _is_usable_aaum(cached):
+                    return cached
+                logger.warning(f"AAUM cache holds no rankable schemes ({_payload_shape(cached)}); refetching.")
             except Exception as e:
                 logger.warning(f"Unreadable AAUM cache, refetching: {e}")
 
@@ -67,17 +102,34 @@ def fetch_scheme_aaum_raw(force_refresh: bool = False) -> List[Dict[str, Any]]:
                     f"{AAUM_BASE_URL}?strType=Categorywise&fyId={fy_id}"
                     f"&periodId={period['id']}&MF_ID=0"
                 )
-                data = (_http_get_json(url) or {}).get("data") or []
-                if data:
-                    logger.info(f"AMFI AAUM loaded for period '{period.get('period')}' (fyId={fy_id}).")
-                    cache_file.write_text(json.dumps(data), encoding="utf-8")
-                    return data
+                for attempt in range(2):
+                    data = (_http_get_json(url) or {}).get("data") or []
+                    if not data:
+                        break  # period not published yet: try the next older one
+                    if _is_usable_aaum(data):
+                        logger.info(
+                            f"AMFI AAUM loaded for period '{period.get('period')}' (fyId={fy_id}; "
+                            f"{_payload_shape(data)})."
+                        )
+                        cache_file.write_text(json.dumps(data), encoding="utf-8")
+                        return data
+                    logger.warning(
+                        f"AMFI AAUM for period '{period.get('period')}' (fyId={fy_id}) had no rankable "
+                        f"Direct-Growth schemes ({_payload_shape(data)}); "
+                        + ("fetching it once more." if attempt == 0 else "trying an older period.")
+                    )
+                    if attempt == 0:
+                        time.sleep(AAUM_REFETCH_DELAY_SECONDS)
     except Exception as e:
         logger.error(f"Error fetching AMFI scheme-wise AAUM: {e}")
         if cache_file.exists():
-            logger.info("Falling back to stale AAUM cache on disk.")
-            return json.loads(cache_file.read_text(encoding="utf-8"))
+            stale = json.loads(cache_file.read_text(encoding="utf-8"))
+            if _is_usable_aaum(stale):
+                logger.info("Falling back to stale AAUM cache on disk.")
+                return stale
+            logger.warning(f"Stale AAUM cache holds no rankable schemes ({_payload_shape(stale)}).")
         raise
+    logger.error("No AMFI AAUM period returned rankable Direct-Growth schemes.")
     return []
 
 
