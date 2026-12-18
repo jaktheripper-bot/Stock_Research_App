@@ -23,8 +23,23 @@ from fastapi import APIRouter, Request, Response, HTTPException, Header
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-PDF_SEMAPHORE = asyncio.Semaphore(4)
-PDF_GENERATION_TIMEOUT_SECONDS = float(os.environ.get("PDF_GENERATION_TIMEOUT_SECONDS", "15.0"))
+from web.pdf_jobs import (
+    PDF_BUSY_RETRY_AFTER_SECONDS,
+    PDF_MAX_CONCURRENT,
+    PDF_QUEUE_WAIT_SECONDS,
+    PdfBusyError,
+    PdfJobRunner,
+    PdfTimeoutError,
+)
+
+# Every PDF download runs as one job on this bounded pool, off the request loop. Its slots are
+# a threading.BoundedSemaphore held until each job's thread really ends, so a download that
+# times out still counts against the cap (see web/pdf_jobs.py and the Dec 18 2026 outage).
+PDF_JOBS = PdfJobRunner(
+    max_concurrent=PDF_MAX_CONCURRENT,
+    queue_wait_seconds=PDF_QUEUE_WAIT_SECONDS,
+    retry_after_seconds=PDF_BUSY_RETRY_AFTER_SECONDS,
+)
 
 from normalizer import clean_ticker
 from bse_master import resolve_canonical_symbol, resolve_bse_scrip_code, get_ticker_suggestions
@@ -491,6 +506,29 @@ def _record_pdf_export_telemetry(
         logger.debug("PDF export telemetry notice for %s: %s", identifier, tel_err)
 
 
+async def _run_pdf_download(kind: str, identifier: str, build_fn, *args) -> bytes:
+    """Runs one whole PDF download on the PDF pool and maps its limits to HTTP answers.
+
+    - every slot busy past the queue wait -> 503 with Retry-After (the reader can retry);
+    - the job overruns its budget -> 504, while its thread keeps its slot until it ends;
+    - anything ``build_fn`` raises (such as a 404) passes through unchanged.
+    """
+    try:
+        return await PDF_JOBS.run(f"{kind.lower()}:{identifier}", build_fn, *args)
+    except PdfBusyError as busy:
+        raise HTTPException(
+            status_code=503,
+            detail="PDF downloads are busy right now. Please retry in a few seconds.",
+            headers={"Retry-After": str(busy.retry_after)},
+        )
+    except PdfTimeoutError as overrun:
+        logger.error("%s PDF generation timed out (>%.1fs) for %s", kind, overrun.timeout, identifier)
+        raise HTTPException(
+            status_code=504,
+            detail=f"PDF generation timed out (maximum {int(overrun.timeout)} seconds). Please retry shortly."
+        )
+
+
 # PDF Export Endpoints
 # ==============================================================================
 @router.get("/api/pdf/{ticker}")
@@ -504,6 +542,30 @@ async def api_download_pdf(
 ):
     """Generates and serves the official downloadable PDF report with optional firm branding."""
     clean_t = clean_ticker(ticker)
+    branding = None
+    if firm_name:
+        branding = {
+            "firm_name": firm_name.strip(),
+            "advisor_reg_no": (advisor_reg_no or "").strip(),
+            "prepared_for": (prepared_for or "").strip(),
+            "custom_disclaimer": (custom_disclaimer or "").strip()
+        }
+
+    pdf_bytes = await _run_pdf_download("Equity", clean_t, _build_equity_pdf_download, clean_t, request, branding)
+
+    date_slug = datetime.now(IST).strftime("%d-%m-%Y")
+    clean_firm = re.sub(r'[^a-zA-Z0-9]', '_', firm_name) + "_" if firm_name else ""
+    filename = f"{clean_firm}{clean_t}_{date_slug}_Research_Report.pdf"
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
+
+
+def _build_equity_pdf_download(clean_t: str, request: Request, branding: Optional[Dict[str, str]]) -> bytes:
+    """Runs on the PDF pool: report lookup, telemetry, price history, redaction, build, watermark."""
     get_rep_fn = _get_override_fn("web.main", "get_report_by_ticker_sync", get_report_by_ticker_sync)
     rep = get_rep_fn(clean_t)
     if not rep or not rep.get("report_text"):
@@ -514,17 +576,8 @@ async def api_download_pdf(
         identifier=clean_t,
         action="export_pdf",
         landing_page=f"/dossier/{clean_t}",
-        extra_details={"branded": bool(firm_name)},
+        extra_details={"branded": bool(branding)},
     )
-
-    branding = None
-    if firm_name:
-        branding = {
-            "firm_name": firm_name.strip(),
-            "advisor_reg_no": (advisor_reg_no or "").strip(),
-            "prepared_for": (prepared_for or "").strip(),
-            "custom_disclaimer": (custom_disclaimer or "").strip()
-        }
 
     citations = rep.get("citations") or []
     if not citations and rep.get("citations_json"):
@@ -548,37 +601,15 @@ async def api_download_pdf(
         report_text_for_pdf = redact_gated_pillars(report_text_for_pdf, notice=PDF_LOCKED_NOTICE)
 
     from core.reporting.pdf import generate_report_pdf, apply_pdf_watermark
-    async with PDF_SEMAPHORE:
-        try:
-            pdf_bytes = await asyncio.wait_for(
-                run_in_threadpool(
-                    generate_report_pdf,
-                    clean_t,
-                    report_text_for_pdf,
-                    hist_df=df_hist,
-                    citations=citations,
-                    scrip_code=scrip_code,
-                    branding=branding
-                ),
-                timeout=PDF_GENERATION_TIMEOUT_SECONDS
-            )
-            pdf_bytes = await run_in_threadpool(apply_pdf_watermark, pdf_bytes, _pdf_account_ref(request))
-        except asyncio.TimeoutError:
-            logger.error("PDF generation timed out (>%.1fs) for %s", PDF_GENERATION_TIMEOUT_SECONDS, clean_t)
-            raise HTTPException(
-                status_code=504,
-                detail=f"PDF generation timed out (maximum {int(PDF_GENERATION_TIMEOUT_SECONDS)} seconds). Please retry shortly."
-            )
-
-    date_slug = datetime.now(IST).strftime("%d-%m-%Y")
-    clean_firm = re.sub(r'[^a-zA-Z0-9]', '_', firm_name) + "_" if firm_name else ""
-    filename = f"{clean_firm}{clean_t}_{date_slug}_Research_Report.pdf"
-
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    pdf_bytes = generate_report_pdf(
+        clean_t,
+        report_text_for_pdf,
+        hist_df=df_hist,
+        citations=citations,
+        scrip_code=scrip_code,
+        branding=branding
     )
+    return apply_pdf_watermark(pdf_bytes, _pdf_account_ref(request))
 
 
 @router.get("/api/model/{ticker}")
@@ -718,6 +749,18 @@ async def api_equity_thesis_drift(ticker: str, request: Request):
 async def api_download_fund_pdf(scheme_code: str, request: Request):
     """Generates and serves downloadable PDF report look-through dossier for a Mutual Fund."""
     clean_code = scheme_code.strip()
+    pdf_bytes = await _run_pdf_download("Fund", clean_code, _build_fund_pdf_download, clean_code, request)
+    filename = f"Fund_Dossier_{clean_code}_{datetime.now(IST).strftime('%d-%m-%Y')}.pdf"
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
+
+
+def _build_fund_pdf_download(clean_code: str, request: Request) -> bytes:
+    """Runs on the PDF pool: scheme lookup, telemetry, look-through dossier, build, watermark."""
     from core.db.mutual_funds import get_mutual_fund_scheme, get_fund_forensic_dossier
     from core.reporting.pdf import generate_fund_dossier_pdf, apply_pdf_watermark
 
@@ -733,24 +776,19 @@ async def api_download_fund_pdf(scheme_code: str, request: Request):
     )
 
     dossier = get_fund_forensic_dossier(clean_code) or {}
-    async with PDF_SEMAPHORE:
-        try:
-            pdf_bytes = await asyncio.wait_for(
-                run_in_threadpool(
-                    generate_fund_dossier_pdf,
-                    clean_code, dossier, scheme,
-                    deep_dive_unlocked=_asset_unlocked_for_request(request, "FUND", clean_code)
-                ),
-                timeout=PDF_GENERATION_TIMEOUT_SECONDS
-            )
-            pdf_bytes = await run_in_threadpool(apply_pdf_watermark, pdf_bytes, _pdf_account_ref(request))
-        except asyncio.TimeoutError:
-            logger.error("Fund PDF generation timed out (>%.1fs) for %s", PDF_GENERATION_TIMEOUT_SECONDS, clean_code)
-            raise HTTPException(
-                status_code=504,
-                detail=f"PDF generation timed out (maximum {int(PDF_GENERATION_TIMEOUT_SECONDS)} seconds). Please retry shortly."
-            )
-    filename = f"Fund_Dossier_{clean_code}_{datetime.now(IST).strftime('%d-%m-%Y')}.pdf"
+    pdf_bytes = generate_fund_dossier_pdf(
+        clean_code, dossier, scheme,
+        deep_dive_unlocked=_asset_unlocked_for_request(request, "FUND", clean_code)
+    )
+    return apply_pdf_watermark(pdf_bytes, _pdf_account_ref(request))
+
+
+@router.get("/api/pdf/debt/{isin}")
+async def api_download_debt_pdf(isin: str, request: Request):
+    """Generates and serves downloadable PDF report credit dossier for a Corporate Debt security."""
+    clean_isin = isin.strip().upper()
+    pdf_bytes = await _run_pdf_download("Debt", clean_isin, _build_debt_pdf_download, clean_isin, request)
+    filename = f"Debt_Credit_Dossier_{clean_isin}_{datetime.now(IST).strftime('%d-%m-%Y')}.pdf"
 
     return Response(
         content=pdf_bytes,
@@ -759,10 +797,10 @@ async def api_download_fund_pdf(scheme_code: str, request: Request):
     )
 
 
-@router.get("/api/pdf/debt/{isin}")
-async def api_download_debt_pdf(isin: str, request: Request):
-    """Generates and serves downloadable PDF report credit dossier for a Corporate Debt security."""
-    clean_isin = isin.strip().upper()
+def _build_debt_pdf_download(clean_isin: str, request: Request) -> bytes:
+    """Runs on the PDF pool: bond lookup, telemetry, credit posture (may fetch the issuer's
+    live fundamentals), build, watermark. Before Dec 18 2026 the lookup and posture ran on
+    the request loop and froze the whole site while a crawler walked many ISINs."""
     from core.db.debt import get_debt_security_by_isin
     from core.analysis.debt_engine import evaluate_5_pillar_credit_posture
     from core.reporting.pdf import generate_debt_dossier_pdf, apply_pdf_watermark
@@ -779,24 +817,19 @@ async def api_download_debt_pdf(isin: str, request: Request):
     )
 
     posture = evaluate_5_pillar_credit_posture(sec)
-    async with PDF_SEMAPHORE:
-        try:
-            pdf_bytes = await asyncio.wait_for(
-                run_in_threadpool(
-                    generate_debt_dossier_pdf,
-                    clean_isin, posture, sec,
-                    deep_dive_unlocked=_asset_unlocked_for_request(request, "DEBT", clean_isin)
-                ),
-                timeout=PDF_GENERATION_TIMEOUT_SECONDS
-            )
-            pdf_bytes = await run_in_threadpool(apply_pdf_watermark, pdf_bytes, _pdf_account_ref(request))
-        except asyncio.TimeoutError:
-            logger.error("Debt PDF generation timed out (>%.1fs) for ISIN %s", PDF_GENERATION_TIMEOUT_SECONDS, clean_isin)
-            raise HTTPException(
-                status_code=504,
-                detail=f"PDF generation timed out (maximum {int(PDF_GENERATION_TIMEOUT_SECONDS)} seconds). Please retry shortly."
-            )
-    filename = f"Debt_Credit_Dossier_{clean_isin}_{datetime.now(IST).strftime('%d-%m-%Y')}.pdf"
+    pdf_bytes = generate_debt_dossier_pdf(
+        clean_isin, posture, sec,
+        deep_dive_unlocked=_asset_unlocked_for_request(request, "DEBT", clean_isin)
+    )
+    return apply_pdf_watermark(pdf_bytes, _pdf_account_ref(request))
+
+
+@router.get("/api/pdf/reit/{symbol}")
+async def api_download_reit_pdf(symbol: str, request: Request):
+    """Generates and serves downloadable PDF report research dossier for a REIT or InvIT."""
+    clean_sym = symbol.strip().upper()
+    pdf_bytes = await _run_pdf_download("REIT", clean_sym, _build_reit_pdf_download, clean_sym, request)
+    filename = f"REIT_Dossier_{clean_sym}_{datetime.now(IST).strftime('%d-%m-%Y')}.pdf"
 
     return Response(
         content=pdf_bytes,
@@ -805,10 +838,8 @@ async def api_download_debt_pdf(isin: str, request: Request):
     )
 
 
-@router.get("/api/pdf/reit/{symbol}")
-async def api_download_reit_pdf(symbol: str, request: Request):
-    """Generates and serves downloadable PDF report research dossier for a REIT or InvIT."""
-    clean_sym = symbol.strip().upper()
+def _build_reit_pdf_download(clean_sym: str, request: Request) -> bytes:
+    """Runs on the PDF pool: REIT lookup, telemetry, build, watermark."""
     from core.db.reits import get_reit_by_symbol
     from core.reporting.pdf import generate_reit_dossier_pdf, apply_pdf_watermark
 
@@ -824,23 +855,17 @@ async def api_download_reit_pdf(symbol: str, request: Request):
     )
 
     is_unlocked = _asset_unlocked_for_request(request, "REIT", clean_sym)
-    async with PDF_SEMAPHORE:
-        try:
-            pdf_bytes = await asyncio.wait_for(
-                run_in_threadpool(
-                    generate_reit_dossier_pdf,
-                    clean_sym, reit, deep_dive_unlocked=is_unlocked
-                ),
-                timeout=PDF_GENERATION_TIMEOUT_SECONDS
-            )
-            pdf_bytes = await run_in_threadpool(apply_pdf_watermark, pdf_bytes, _pdf_account_ref(request))
-        except asyncio.TimeoutError:
-            logger.error("REIT PDF generation timed out (>%.1fs) for %s", PDF_GENERATION_TIMEOUT_SECONDS, clean_sym)
-            raise HTTPException(
-                status_code=504,
-                detail=f"PDF generation timed out (maximum {int(PDF_GENERATION_TIMEOUT_SECONDS)} seconds). Please retry shortly."
-            )
-    filename = f"REIT_Dossier_{clean_sym}_{datetime.now(IST).strftime('%d-%m-%Y')}.pdf"
+    pdf_bytes = generate_reit_dossier_pdf(clean_sym, reit, deep_dive_unlocked=is_unlocked)
+    return apply_pdf_watermark(pdf_bytes, _pdf_account_ref(request))
+
+
+@router.get("/api/pdf/msme/{uin}")
+async def api_download_msme_pdf(uin: str, request: Request):
+    """Generates and serves downloadable 4-pillar PDF report for an unlisted MSME."""
+    clean_uin = uin.strip().upper()
+    pdf_bytes = await _run_pdf_download("MSME", clean_uin, _build_msme_pdf_download, clean_uin, request)
+    safe_uin = re.sub(r'[^a-zA-Z0-9_-]', '_', clean_uin)
+    filename = f"MSME_Forensic_Dossier_{safe_uin}_{datetime.now(IST).strftime('%d-%m-%Y')}.pdf"
 
     return Response(
         content=pdf_bytes,
@@ -849,10 +874,8 @@ async def api_download_reit_pdf(symbol: str, request: Request):
     )
 
 
-@router.get("/api/pdf/msme/{uin}")
-async def api_download_msme_pdf(uin: str, request: Request):
-    """Generates and serves downloadable 4-pillar PDF report for an unlisted MSME."""
-    clean_uin = uin.strip().upper()
+def _build_msme_pdf_download(clean_uin: str, request: Request) -> bytes:
+    """Runs on the PDF pool: MSME lookup, telemetry, build, watermark."""
     from core.msme.router import get_msme_detail
     from core.reporting.pdf import generate_msme_dossier_pdf, apply_pdf_watermark
 
@@ -868,32 +891,8 @@ async def api_download_msme_pdf(uin: str, request: Request):
     )
 
     is_unlocked = _asset_unlocked_for_request(request, "MSME", clean_uin)
-    async with PDF_SEMAPHORE:
-        try:
-            pdf_bytes = await asyncio.wait_for(
-                run_in_threadpool(
-                    generate_msme_dossier_pdf,
-                    clean_uin,
-                    dossier,
-                    deep_dive_unlocked=is_unlocked
-                ),
-                timeout=PDF_GENERATION_TIMEOUT_SECONDS
-            )
-            pdf_bytes = await run_in_threadpool(apply_pdf_watermark, pdf_bytes, _pdf_account_ref(request))
-        except asyncio.TimeoutError:
-            logger.error("MSME PDF generation timed out (>%.1fs) for UIN %s", PDF_GENERATION_TIMEOUT_SECONDS, clean_uin)
-            raise HTTPException(
-                status_code=504,
-                detail=f"PDF generation timed out (maximum {int(PDF_GENERATION_TIMEOUT_SECONDS)} seconds). Please retry shortly."
-            )
-    safe_uin = re.sub(r'[^a-zA-Z0-9_-]', '_', clean_uin)
-    filename = f"MSME_Forensic_Dossier_{safe_uin}_{datetime.now(IST).strftime('%d-%m-%Y')}.pdf"
-
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
-    )
+    pdf_bytes = generate_msme_dossier_pdf(clean_uin, dossier, deep_dive_unlocked=is_unlocked)
+    return apply_pdf_watermark(pdf_bytes, _pdf_account_ref(request))
 
 
 # ==============================================================================
