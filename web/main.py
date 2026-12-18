@@ -24,6 +24,7 @@ import hashlib
 import base64
 import statistics
 import collections
+import dataclasses
 import urllib.parse
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
@@ -39,8 +40,8 @@ except ImportError:
     BrotliMiddleware = None
 from fastapi.middleware.cors import CORSMiddleware
 from web.middleware.security_headers import SecurityHeadersMiddleware
+from web.middleware.visitor_limits import VisitorLimitMiddleware, VisitorLimits, visitor_key_for_request
 from slowapi import Limiter
-from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from core.logging_config import setup_logging, flush_betterstack_logs
@@ -424,7 +425,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-limiter = Limiter(key_func=get_remote_address, default_limits=["100/minute"])
+# Key slowapi on the real visitor (behind Cloudflare and Render), not on Render's internal proxy
+# address, which every visitor shared.
+limiter = Limiter(key_func=visitor_key_for_request, default_limits=["100/minute"])
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, lambda request, exc: Response(content="Rate limit exceeded", status_code=429))
 app.add_middleware(SlowAPIMiddleware)
@@ -480,6 +483,13 @@ class CrawlerLogMiddleware(BaseHTTPMiddleware):
         return response
 
 app.add_middleware(CrawlerLogMiddleware)
+
+# Per-visitor request limits and visitor logging. Added last so it runs first: a visitor over a
+# limit gets a 429 before the request takes one of the server's slots. Off in test runs.
+_visitor_limits = VisitorLimits.from_env()
+if is_test_runtime():
+    _visitor_limits = dataclasses.replace(_visitor_limits, enabled=False, log_requests=False)
+app.add_middleware(VisitorLimitMiddleware, limits=_visitor_limits)
 
 
 # ==============================================================================
