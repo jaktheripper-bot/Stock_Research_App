@@ -102,6 +102,17 @@ def _probe_host_memory_mb() -> Tuple[float, float, float]:
     return live_rss_mb, peak_rss_mb, ram_limit_mb
 
 
+def _email_quota_status(configured: bool, sent_24h: int, daily_cap: int) -> str:
+    """Status for the email provider: WARNING from 80% of the daily cap, DEGRADED once it is reached."""
+    if not configured:
+        return "UNCONFIGURED"
+    if sent_24h >= max(1, daily_cap):
+        return "DEGRADED"
+    if sent_24h >= 0.8 * max(1, daily_cap):
+        return "WARNING"
+    return "HEALTHY"
+
+
 def get_all_provider_constraints() -> Dict[str, Any]:
     """Returns a unified snapshot of all external service provider constraints and usage."""
     providers: List[Dict[str, Any]] = []
@@ -212,13 +223,22 @@ def get_all_provider_constraints() -> Dict[str, Any]:
         digest_cnt = 0
         ticket_cnt = 0
         try:
-            cur.execute("SELECT COALESCE(SUM(delivered_count), 0) FROM digest_dispatches;")
+            # Only sends in the last 24 hours count toward Resend's daily cap.
+            cur.execute(
+                "SELECT COALESCE(SUM(delivered_count), 0) FROM digest_dispatches WHERE created_at > NOW() - INTERVAL '24 hours';"
+                if sb_url
+                else "SELECT COALESCE(SUM(delivered_count), 0) FROM digest_dispatches WHERE created_at > datetime('now', '-1 day');"
+            )
             digest_cnt = int((cur.fetchone() or [0])[0] or 0)
         except Exception as e_dig:
             logger.debug("Digest dispatches email count notice: %s", e_dig)
 
         try:
-            cur.execute("SELECT COUNT(*) FROM ticket_responses WHERE email_dispatched = 1;" if not sb_url else "SELECT COUNT(*) FROM ticket_responses WHERE email_dispatched = TRUE;")
+            cur.execute(
+                "SELECT COUNT(*) FROM ticket_responses WHERE email_dispatched = TRUE AND created_at > NOW() - INTERVAL '24 hours';"
+                if sb_url
+                else "SELECT COUNT(*) FROM ticket_responses WHERE email_dispatched = 1 AND created_at > datetime('now', '-1 day');"
+            )
             ticket_cnt = int((cur.fetchone() or [0])[0] or 0)
         except Exception as e_tkt:
             logger.debug("Ticket responses email count notice: %s", e_tkt)
@@ -235,7 +255,7 @@ def get_all_provider_constraints() -> Dict[str, Any]:
         "id": "email_provider",
         "name": "Resend / SMTP Dispatch",
         "category": "Transactional Email",
-        "status": "HEALTHY" if email_configured else "UNCONFIGURED",
+        "status": _email_quota_status(email_configured, emails_sent_24h, daily_email_cap),
         "plan_label": "Resend API + Supabase GoTrue Auth" if resend_key else ("Custom SMTP" if smtp_host else "Local Fallback Only"),
         "primary_metric": f"{emails_sent_24h} / {daily_email_cap} Daily Cap",
         "utilization_pct": email_pct,
