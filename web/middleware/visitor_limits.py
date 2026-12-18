@@ -329,11 +329,9 @@ def is_exempt_path(path: str) -> bool:
 def _headers_from_scope(scope) -> Dict[str, str]:
     headers: Dict[str, str] = {}
     for raw_name, raw_value in scope.get("headers") or ():
-        try:
-            name = raw_name.decode("latin-1").lower()
-            value = raw_value.decode("latin-1")
-        except Exception:  # pragma: no cover - ASGI servers always give bytes
-            continue
+        # ASGI header names and values are bytes; latin-1 decodes any byte sequence.
+        name = bytes(raw_name).decode("latin-1").lower()
+        value = bytes(raw_value).decode("latin-1")
         if name in headers:
             headers[name] = f"{headers[name]},{value}"
         else:
