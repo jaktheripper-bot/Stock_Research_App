@@ -3199,7 +3199,13 @@ Recent Conversation History:
 {history_str}
 """
     try:
-        client = Client(api_key=api_key, http_options={"timeout": 15000})
+        from core.analysis.dossier_report_synthesis import _resolve_vertex_kwarg
+
+        client = Client(
+            api_key=api_key,
+            http_options={"timeout": 15000},
+            **_resolve_vertex_kwarg(api_key),
+        )
         agent_reply = None
         candidate_models = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
         try:
