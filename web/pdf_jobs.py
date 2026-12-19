@@ -36,6 +36,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Optional
 
+from core.runtime import SLOW_AI_LOOKUPS_ALLOWED
+
 logger = logging.getLogger("equity_research.web.pdf_jobs")
 
 
@@ -147,6 +149,8 @@ class PdfJobRunner:
             raise PdfBusyError(self.retry_after_seconds)
 
         ctx = contextvars.copy_context()
+        # A PDF has a hard deadline, so per-name AI lookups (seconds each) are skipped inside it.
+        ctx.run(SLOW_AI_LOOKUPS_ALLOWED.set, False)
         call = functools.partial(ctx.run, fn, *args, **kwargs)
         loop = asyncio.get_running_loop()
         try:

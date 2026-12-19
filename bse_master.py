@@ -3,6 +3,7 @@ import re
 import json
 import difflib
 import logging
+import time
 from typing import Optional
 from normalizer import clean_ticker
 
@@ -110,12 +111,35 @@ def _get_active_flash_model(client) -> str:
         pass
     return "gemini-3.5-flash-lite"
 
+# Names the Gemini lookup found no BSE code for, with when to try again (monotonic seconds).
+# Bond issuers and unlisted names never get a code, so without this every page or PDF that
+# mentions them pays a few seconds per name again and again.
+_JIT_MISSES: dict = {}
+_JIT_MISS_TTL_SECONDS = 24 * 3600
+_JIT_MISS_MAX = 5000
+
+
+def _remember_jit_miss(name: str) -> None:
+    if len(_JIT_MISSES) >= _JIT_MISS_MAX:
+        _JIT_MISSES.clear()
+    _JIT_MISSES[name] = time.monotonic() + _JIT_MISS_TTL_SECONDS
+
+
 def resolve_scrip_via_gemini_jit(query: str) -> str:
     """
     Tier 5: Just-In-Time Gemini Grounded Search.
     Discovers official 6-digit BSE scrip codes for newly listed IPOs or unindexed companies.
     """
     if os.environ.get("TESTING") == "1":
+        return None
+    from core.runtime import slow_ai_lookups_allowed
+
+    if not slow_ai_lookups_allowed():
+        logger.debug("Gemini scrip lookup skipped for %r inside a time-boxed job", query)
+        return None
+    miss_key = clean_ticker(query)
+    miss_until = _JIT_MISSES.get(miss_key)
+    if miss_until and miss_until > time.monotonic():
         return None
     try:
         from google import genai
@@ -153,6 +177,7 @@ def resolve_scrip_via_gemini_jit(query: str) -> str:
 
             save_learned_alias(clean_ticker(query), code, SOURCE_GEMINI)
             return code
+        _remember_jit_miss(miss_key)
     except Exception as jit_err:
         logger.warning("Gemini scrip lookup failed for %r: %s", query, jit_err)
     return None

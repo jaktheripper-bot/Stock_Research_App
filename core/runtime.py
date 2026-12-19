@@ -31,3 +31,17 @@ def is_test_runtime() -> bool:
         or "pytest" in sys.modules
         or _entrypoint_is_test(argv0)
     )
+
+
+# Slow AI lookups (for example the Gemini scrip-code search in bse_master) are skipped while
+# this is False. Time-boxed work such as PDF downloads turns it off for its own context so a
+# chain of per-name AI calls cannot push a build past its deadline.
+import contextvars as _contextvars
+
+SLOW_AI_LOOKUPS_ALLOWED: "_contextvars.ContextVar[bool]" = _contextvars.ContextVar(
+    "slow_ai_lookups_allowed", default=True
+)
+
+
+def slow_ai_lookups_allowed() -> bool:
+    return SLOW_AI_LOOKUPS_ALLOWED.get()
