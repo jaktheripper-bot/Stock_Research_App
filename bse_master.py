@@ -2,8 +2,11 @@ import os
 import re
 import json
 import difflib
+import logging
 from typing import Optional
 from normalizer import clean_ticker
+
+logger = logging.getLogger("equity_research.bse_master")
 
 PRIMARY_BSE_MAP = {
     "ONIDA": "500279",
@@ -121,7 +124,13 @@ def resolve_scrip_via_gemini_jit(query: str) -> str:
         if not api_key:
             return None
 
-        client = genai.Client(api_key=api_key)
+        from core.analysis.dossier_report_synthesis import _resolve_vertex_kwarg
+
+        client = genai.Client(
+            api_key=api_key,
+            http_options={"timeout": 30000},
+            **_resolve_vertex_kwarg(api_key),
+        )
         prompt = (
             f"What is the official 6-digit BSE (Bombay Stock Exchange) security/scrip code for '{query}'? "
             "Reply strictly with only the 6-digit number. If not found, reply N/A."
@@ -144,8 +153,8 @@ def resolve_scrip_via_gemini_jit(query: str) -> str:
 
             save_learned_alias(clean_ticker(query), code, SOURCE_GEMINI)
             return code
-    except Exception:
-        pass
+    except Exception as jit_err:
+        logger.warning("Gemini scrip lookup failed for %r: %s", query, jit_err)
     return None
 
 def is_synthetic_test_symbol(query: str) -> bool:

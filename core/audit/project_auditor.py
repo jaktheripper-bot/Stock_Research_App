@@ -520,7 +520,13 @@ Format as clean markdown with sections:
 ### Strategic & Technical Directives
 """
     try:
-        client = Client(api_key=api_key, http_options={"timeout": 60000})
+        from core.analysis.dossier_report_synthesis import _resolve_vertex_kwarg
+
+        client = Client(
+            api_key=api_key,
+            http_options={"timeout": 60000},
+            **_resolve_vertex_kwarg(api_key),
+        )
         gen_config = genai_types.GenerateContentConfig(
             automatic_function_calling=genai_types.AutomaticFunctionCallingConfig(disable=True)
         )

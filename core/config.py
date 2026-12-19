@@ -142,19 +142,34 @@ def get_secret(key: str, default: Any = None) -> Any:
     val = os.environ.get(key)
     clean_env = _strip_wrapping_quotes(val) if val is not None and str(val).strip() else None
 
-    # Cloud self-heal: if GOOGLE_GENAI_USE_VERTEXAI=true on host (e.g. Render) while env still holds
-    # a stale AI Studio AIza* key, promote the synced AQ.* Vertex Express key from system_settings.
+    # Cloud self-heal: if Vertex mode is on (host env OR the synced system_settings flag) while the host
+    # env still holds a stale AI Studio AIza* key, promote the synced AQ.* Vertex Express key from
+    # system_settings. The web service never had GOOGLE_GENAI_USE_VERTEXAI in its own env (only the
+    # render.yaml cron jobs do), so checking the host env alone left every on-site AI call on the stale
+    # key, which Google refuses with 403 (seen in Render logs from 2026-12-12).
     if (
         key == "GEMINI_API_KEY"
         and clean_env
         and not clean_env.startswith("AQ.")
         and not _is_test_runtime()
-        and os.environ.get("GOOGLE_GENAI_USE_VERTEXAI", "").strip().lower() == "true"
     ):
-        db_vertex_key = _fetch_db_secret("GEMINI_API_KEY")
-        if db_vertex_key and db_vertex_key.startswith("AQ."):
-            os.environ["GEMINI_API_KEY"] = db_vertex_key
-            return db_vertex_key
+        env_vertex_flag = os.environ.get("GOOGLE_GENAI_USE_VERTEXAI", "").strip().lower()
+        vertex_mode = env_vertex_flag == "true"
+        if not env_vertex_flag:
+            db_vertex_flag = (_fetch_db_secret("GOOGLE_GENAI_USE_VERTEXAI") or "").strip().lower()
+            vertex_mode = db_vertex_flag == "true"
+        if vertex_mode:
+            db_vertex_key = _fetch_db_secret("GEMINI_API_KEY")
+            if db_vertex_key and db_vertex_key.startswith("AQ."):
+                os.environ["GEMINI_API_KEY"] = db_vertex_key
+                # google-genai Clients built without an explicit vertexai kwarg read this flag,
+                # so set it too; otherwise they send the AQ.* key to the AI Studio endpoint.
+                os.environ["GOOGLE_GENAI_USE_VERTEXAI"] = "true"
+                logger.warning(
+                    "GEMINI_API_KEY self-heal: host env held a non-Vertex key while Vertex mode is on; "
+                    "using the synced Vertex Express key from system_settings."
+                )
+                return db_vertex_key
 
     if clean_env:
         return clean_env
